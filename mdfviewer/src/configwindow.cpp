@@ -183,11 +183,35 @@ ChildFrame* ConfigWindow::GetChildFrame() const {
   }
   return dynamic_cast<ChildFrame*>(panel->GetParent());
 }
-void ConfigWindow::Redraw() {
-      RedrawTree();
+
+void ConfigWindow::Redraw() const {
+  RedrawTree();
+  if (signal_window_ != nullptr) {
+    signal_window_->Redraw();
+  }
+  UpdateSelection();
+}
+
+void ConfigWindow::UpdateSelection() const {
+  const int sel = GetSelection();
+  if (sel == wxNOT_FOUND) {
+    return;
+  }
+
+  switch (static_cast<size_t>(sel)) {
+    case kConfigurationPage:
+      UpdateTreeSelection();
+      break;
+
+    case kSignalPage:
       if (signal_window_ != nullptr) {
-        signal_window_->Redraw();
+        signal_window_->UpdateSignalListSelection();
       }
+      break;
+
+    default:
+      break;
+  }
 }
 
 void ConfigWindow::RedrawTree() const {
@@ -273,6 +297,28 @@ wxTreeItemId ConfigWindow::FindBlock(const MdfReader* reader,
   return {};
 }
 
+void ConfigWindow::UpdateTreeSelection() const {
+  if (tree_ == nullptr) {
+    return;
+  }
+  const wxTreeItemId selected = tree_->GetSelection();
+  if (!selected.IsOk()) {
+    return;
+  }
+  const ConfigData* data =
+    dynamic_cast<ConfigData*>(tree_->GetItemData(selected));
+  if (data == nullptr) {
+    return;
+  }
+  if (MdfDocument* doc = GetDoc(); doc != nullptr) {
+    doc->SetLastConfigData(*data);
+  }
+
+  if (const ChildFrame* frame = GetChildFrame(); frame != nullptr) {
+    frame->RedrawDisplays();
+  }
+}
+
 void ConfigWindow::RedrawLayers(const wxTreeItemId& root) const {
   const auto* doc = GetDoc();
   if (doc == nullptr || tree_ == nullptr) {
@@ -305,14 +351,15 @@ void ConfigWindow::RedrawDataFiles(const wxTreeItemId& root) const {
   const wxTreeItemId files_root = tree_->AppendItem(root,"Data Files",
     kBmpFolderOpen, kBmpFolderOpen, folder_data);
 
-  ReaderList& readers = doc->GetReaderList();
-  for (size_t index = 0; index < readers.size(); ++index) {
-    MdfReader* reader = readers[index].get();
+  ReaderList readers = doc->GetReaderList();
+  size_t index = 0;
+  for ( MdfReader* reader : readers) {
     if (reader == nullptr) {
       continue;
     }
-    const std::wstring& file = reader->WFilename();
+
     try {
+      const std::wstring file = reader->WFilename();
       const path fullname(file);
       const std::wstring filename = fullname.filename().wstring();
       const std::wstring parent_path = fullname.parent_path().wstring();
@@ -1211,22 +1258,7 @@ void ConfigWindow::RedrawDataList(const wxTreeItemId&root,
 }
 
 void ConfigWindow::OnItemChanged(wxTreeEvent& event) {
-  const wxTreeItemId& item = event.GetItem();
-  if (!item.IsOk() || tree_ == nullptr) {
-    return;
-  }
-
-  auto* data = dynamic_cast<ConfigData*>(tree_->GetItemData(item));
-  if (data == nullptr) {
-    return;
-  }
-  if (MdfDocument* doc = GetDoc(); doc != nullptr) {
-    doc->SetLastConfigData(*data);
-  }
-
-  if (ChildFrame* frame = GetChildFrame(); frame != nullptr) {
-    frame->RedrawDisplays();
-  }
+  UpdateSelection();
 }
 
 void ConfigWindow::OnRightClick(wxTreeEvent& event) {
@@ -1246,14 +1278,14 @@ void ConfigWindow::OnRightClick(wxTreeEvent& event) {
   switch (position) {
     case ConfigPosition::kLayers: {
       auto* submenu = new wxMenu;
-      submenu->Append(kIdAddLineplot,L"Line Plot");
+      submenu->Append(kIdAddLinePlot,L"Line Plot");
       menu.AppendSubMenu(submenu,L"Add Layer");
       break;
     }
 
     case ConfigPosition::kLayer: {
       auto* submenu = new wxMenu;
-      submenu->Append(kIdAddLineplot,L"Line Plot");
+      submenu->Append(kIdAddLinePlot,L"Line Plot");
       menu.AppendSubMenu(submenu,L"Add Layer");
       menu.AppendSeparator();
       menu.Append(kIdDeleteLayer,L"Delete Layer");
@@ -1268,26 +1300,25 @@ void ConfigWindow::OnRightClick(wxTreeEvent& event) {
 }
 
 void ConfigWindow::OnNotebookPageChanged(wxBookCtrlEvent& event) {
-  /*
   const int sel = event.GetSelection();
   if (sel == wxNOT_FOUND) {
     return;
   }
-  switch (static_cast< size_t>(sel)) {
+
+  switch (static_cast<size_t>(sel)) {
     case kConfigurationPage:
-      RedrawTree();
+      UpdateTreeSelection();
       break;
 
     case kSignalPage:
       if (signal_window_ != nullptr) {
-        signal_window_->Redraw();
+        signal_window_->UpdateSignalListSelection();
       }
       break;
 
     default:
       break;
   }
-  */
 }
 
 
@@ -1340,12 +1371,12 @@ void ConfigWindow::CreateImageList() {
   }
 
   const std::vector<wxBitmap> config_list = {
-    wxBITMAP_PNG(resources16),
+  //  wxBITMAP_PNG(resources16),
     wxBITMAP_PNG(resources24),
     wxBITMAP_PNG(resources32),
   };
   const std::vector<wxBitmap> signal_list = {
-    wxBITMAP_PNG(variables16),
+  //  wxBITMAP_PNG(variables16),
     wxBITMAP_PNG(variables24),
     wxBITMAP_PNG(variables32),
   };

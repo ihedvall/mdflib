@@ -7,6 +7,8 @@
 
 #include <wx/sizer.h>
 
+#include <plot/layer.h>
+
 #include "mdfdocument.h"
 #include "windowid.h"
 
@@ -73,6 +75,7 @@ void ChildFrame::RedrawDisplays() const {
 MdfDocument *ChildFrame::GetDoc() const {
   return dynamic_cast<MdfDocument*>(GetDocument());
 }
+
 }
 
 

@@ -33,6 +33,7 @@ wxBEGIN_EVENT_TABLE(MainFrame, wxDocMDIParentFrame)
   EVT_UPDATE_UI(kIdShowChannelData, MainFrame::OnUpdateNoDoc)
   EVT_UPDATE_UI(kIdShowSrData, MainFrame::OnUpdateNoDoc)
   EVT_UPDATE_UI(kIdPlotChannelData, MainFrame::OnUpdateNoDoc)
+  EVT_UPDATE_UI_RANGE(kIdAddLinePlot, kIdAddLinePlot, MainFrame::OnUpdateNoDoc)
   EVT_MENU(wxID_ABOUT, MainFrame::OnAbout)
   EVT_CLOSE(MainFrame::OnClose)
   EVT_DROP_FILES(MainFrame::OnDropFiles)
@@ -72,6 +73,10 @@ MainFrame::MainFrame(const wxString& title, const wxPoint& start_pos, const wxSi
 
   doc_manager->FileHistoryUseMenu(menu_file);
   doc_manager->FileHistoryLoad(*app_config);
+
+  // LAYER
+  auto* menu_layer = new wxMenu;
+  menu_layer->Append(kIdAddLinePlot, "Add Line Plot");
 
   // BLOCK_OPERATIONS
   auto* menu_block = new wxMenu;
@@ -118,6 +123,7 @@ MainFrame::MainFrame(const wxString& title, const wxPoint& start_pos, const wxSi
 
   auto* menu_bar = new wxMenuBar;
   menu_bar->Append(menu_file, "Configuration");
+  menu_bar->Append(menu_layer, "Layer");
   menu_bar->Append(menu_block, "Data");
   menu_bar->Append(menu_system_color, "Appearance");
   menu_bar->Append(menu_about, wxGetStockLabel(wxID_HELP));
@@ -212,9 +218,8 @@ void MainFrame::OnAbout(wxCommandEvent&) {
 void MainFrame::OnUpdateNoDoc(wxUpdateUIEvent &event) {
   const auto* man = wxDocManager::GetDocumentManager();
   const auto* doc = man != nullptr ? man->GetCurrentDocument() : nullptr;
-  if (doc == nullptr) {
-    event.Enable(false);
-  }
+  event.Enable(doc != nullptr);
+
 }
 
 // ReSharper disable once CppParameterMayBeConstPtrOrRef

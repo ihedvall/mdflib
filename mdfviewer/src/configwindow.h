@@ -31,7 +31,8 @@ public:
   ConfigWindow(wxWindow* parent, wxWindowID id);
   [[nodiscard]] MdfDocument* GetDoc() const;
   [[nodiscard]] ChildFrame* GetChildFrame() const;
-  void Redraw();
+  void Redraw() const;
+  void UpdateSelection() const;
   void RedrawTree() const;
   void SelectBlock(const MdfReader* reader, int64_t block_index) const;
 
@@ -108,6 +109,8 @@ private:
   wxTreeItemId FindBlock(const MdfReader* reader,
                        int64_t block_index,
                        const wxTreeItemId& root) const;
+  void UpdateTreeSelection() const;
+
 };
 
 }  // namespace mdf::viewer

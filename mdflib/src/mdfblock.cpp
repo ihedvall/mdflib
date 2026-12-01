@@ -598,11 +598,11 @@ MdfBlock *MdfBlock::Find(int64_t index) const {
 
 void MdfBlock::GetBlockProperty(BlockPropertyList &dest) const {
   dest.emplace_back("Header", "", "", BlockItemType::HeaderItem);
-  dest.emplace_back("Address", ToHexString(FilePosition()), "",
-                    BlockItemType::LinkItem);
-  dest.emplace_back("Type", BlockType());
-  dest.emplace_back("Length", std::to_string(block_length_));
-  dest.emplace_back("Links", std::to_string(link_count_));
+  dest.emplace_back("Address", ToHexString(FilePosition()),
+    "File position", BlockItemType::LinkItem);
+  dest.emplace_back("Block Type", BlockType());
+  dest.emplace_back("Length [byte]", std::to_string(block_length_));
+  dest.emplace_back("Number of Links", std::to_string(link_count_));
   dest.emplace_back("", "", "", BlockItemType::BlankItem);
 }
 

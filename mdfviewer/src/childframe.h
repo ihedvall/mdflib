@@ -7,6 +7,7 @@
 #include <wx/docmdi.h>
 #include <wx/splitter.h>
 
+
 #include "configwindow.h"
 #include "displaywindow.h"
 
@@ -25,7 +26,11 @@ class ChildFrame : public wxDocMDIChildFrame {
 
   void Update() override;
   void RedrawDisplays() const;
+
   [[nodiscard]] MdfDocument* GetDoc() const;
+  ConfigWindow* GetConfigWindow() const { return left_; }
+  DisplayWindow* GetDisplayWindow() const { return right_; }
+
 
  private:
   ConfigWindow* left_ = nullptr;

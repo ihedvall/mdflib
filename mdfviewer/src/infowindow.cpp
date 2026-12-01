@@ -3,14 +3,17 @@
  * SPDX-License-Identifier: MIT
  */
 
+// ReSharper disable CppParameterMayBeConstPtrOrRef
 #include "infowindow.h"
 
 #include <filesystem>
 
 #include <wx/msgdlg.h>
 #include <wx/splitter.h>
+#include <wx/numformatter.h>
 
 #include "mdf/mdflogstream.h"
+#include <plot/configuration.h>
 #include "util/timestamp.h"
 
 #include "displaywindow.h"
@@ -21,6 +24,7 @@
 
 using namespace mdf::detail;
 using namespace std::filesystem;
+using namespace plot;
 namespace {
 const BlockProperty* FindProperty(const BlockPropertyList& property_list,
                         const std::string& label) {
@@ -117,6 +121,10 @@ void InfoWindow::Redraw() {
       RedrawConfig();
       break;
 
+    case ConfigPosition::kDataFiles:
+      RedrawDataFiles();
+      break;
+
     case ConfigPosition::kHistories:
       RedrawHistory();
       break;
@@ -138,9 +146,6 @@ void InfoWindow::Redraw() {
       break;
 
     case ConfigPosition::kMdfBlock:
-      RedrawBlock();
-      break;
-
     case ConfigPosition::kSignal:
       RedrawBlock();
       break;
@@ -170,6 +175,36 @@ void InfoWindow::RedrawConfig() {
     MDF_ERROR() << "File path error. Error: " << error.what();
   }
   DrawPropertyList(list);
+}
+
+void InfoWindow::RedrawDataFiles() {
+  AppendColumn("Name ", wxLIST_FORMAT_LEFT, 250);
+  AppendColumn("Path", wxLIST_FORMAT_LEFT, 250);
+  AppendColumn("Size [MB]", wxLIST_FORMAT_LEFT, 100);
+
+  const MdfDocument* doc = GetDoc();
+  if (doc == nullptr) {
+    return;
+  }
+  const Configuration& config = doc->GetConfiguration();
+  try {
+    const FileList& file_list = config.GetDataFiles();
+    long line = 0;
+    for (const std::wstring& file : file_list) {
+      const path fullname(file);
+      const path filename = fullname.filename();
+      const path parent_path = fullname.parent_path();
+
+      const auto size = exists(fullname) ? file_size(fullname) : 0;
+      const auto index = InsertItem(line, filename.wstring());
+      SetItem(index, 1, parent_path.wstring());
+      SetItem(index, 2,
+        wxNumberFormatter::ToString(size / 1'000'000.0, 2));
+      ++line;
+    }
+  } catch (const std::exception& error) {
+    MDF_ERROR() << "File list error. Error: " << error.what();
+  }
 }
 
 void InfoWindow::RedrawHistory() {
@@ -385,19 +420,23 @@ void InfoWindow::RedrawBlock() {
 void InfoWindow::DrawPropertyList(const BlockPropertyList& property_list) {
   AppendColumn("Property", wxLIST_FORMAT_LEFT, 150);
   AppendColumn("Value", wxLIST_FORMAT_LEFT, 200);
-  AppendColumn("Description", wxLIST_FORMAT_LEFT, 200);
+  AppendColumn("Description", wxLIST_FORMAT_LEFT, 300);
 
   long line = 0;
   for (const auto& prop : property_list) {
     switch (prop.Type()) {
-      case BlockItemType::HeaderItem:
-      {
-        auto index = InsertItem(line, wxString::FromUTF8(prop.Label()));
+      case BlockItemType::HeaderItem: {
+        const auto index = InsertItem(line, wxString::FromUTF8(prop.Label()));
+        SetItem(index, 1, wxString::FromUTF8(prop.Value()));
+        SetItem(index, 2, wxString::FromUTF8(prop.Description()));
+
         auto font = GetItemFont(index);
         font.MakeItalic();
+        font.MakeBold();
+        font.MakeLarger();
         SetItemFont(index, font);
+        break;
       }
-      break;
 
       case BlockItemType::LinkItem:
       {
@@ -433,6 +472,7 @@ void InfoWindow::DrawPropertyList(const BlockPropertyList& property_list) {
 
 }
 
+// ReSharper disable once CppMemberFunctionMayBeConst
 void InfoWindow::OnListItemActivated(wxListEvent& event) {
   const long index = event.GetIndex();
   const MdfBlock* current = GetCurrentBlock();

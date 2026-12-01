@@ -27,10 +27,14 @@ constexpr wxWindowID kIdUnitFilter = 19;
 constexpr wxWindowID kIdSourceFilter = 20;
 constexpr wxWindowID kIdLabFilter = 21;
 constexpr wxWindowID kIdSignalList = 22;
+constexpr wxWindowID kIdSelectButton = 23;
+constexpr wxWindowID kIdHideNoSamples = 24;
+constexpr wxWindowID kIdFilterTimer = 25;
+
 
 constexpr wxWindowID kIdDeleteLayer = 30;
 constexpr wxWindowID kIdAddLayer = 31;
-constexpr wxWindowID kIdAddLineplot = 32;
+constexpr wxWindowID kIdAddLinePlot = 32;
 
 constexpr wxWindowID kIdAppearanceSystem = 101;
 constexpr wxWindowID kIdAppearanceDark = 102;

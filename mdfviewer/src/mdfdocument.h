@@ -4,17 +4,21 @@
  */
 #pragma once
 
-#include <memory>
 
 #include <wx/docview.h>
 #include <wx/timer.h>
 #include <plot/configuration.h>
 
-#include "mdf/readerthread.h"
+#include "wxreaderthread.h"
 #include "mdfblock.h"
 #include "configdata.h"
 
 namespace mdf::viewer {
+wxDECLARE_EVENT(SAMPLE_UPDATE_EVENT, wxCommandEvent);
+
+class MdfView;
+class DisplayWindow;
+class ConfigWindow;
 
 class MdfDocument : public wxDocument {
  public:
@@ -31,19 +35,22 @@ class MdfDocument : public wxDocument {
     return configuration_;
   }
 
-  [[nodiscard]] ReaderList& GetReaderList() {
-    return reader_thread_.GetReaderList();
-  }
-  [[nodiscard]] const ReaderList& GetReaderList() const {
-    return reader_thread_.GetReaderList();
+  [[nodiscard]] SignalList GetSignalList() const {
+    return reader_thread_.Signals();
   }
 
-  [[nodiscard]] SignalList& GetSignalList() {
-    return reader_thread_.GetSignalList();
+  [[nodiscard]] SignalList GetSelectedSignalList() const {
+    return reader_thread_.SelectedSignals();
   }
-  [[nodiscard]] const SignalList& GetSignalList() const {
-    return reader_thread_.GetSignalList();
+
+  [[nodiscard]] ReaderList GetReaderList() const {
+    return reader_thread_.Readers();
   }
+
+  [[nodiscard]] MdfView* GetMdfView() const;
+  [[nodiscard]] DisplayWindow* GetDisplayWindow() const;
+  [[nodiscard]] ConfigWindow* GetConfigWindow() const;
+  [[nodiscard]] size_t GetNofDocs() const;
 
   [[nodiscard]] static detail::MdfBlock* GetBlock(const MdfReader* reader,
         int64_t id); ///< Returns a block pointer by block index.
@@ -54,6 +61,9 @@ class MdfDocument : public wxDocument {
   [[nodiscard]] const ConfigData& GetLastConfigData() const {
     return last_config_data_;
   };
+
+  static void AddSignalValues(plot::Signal& layer_signal,
+                            const ISignal& mdf_signal);
  protected:
   bool DoSaveDocument(const wxString& file) override;
   bool DoOpenDocument(const wxString& file) override;
@@ -63,7 +73,8 @@ class MdfDocument : public wxDocument {
  private:
   plot::Configuration original_configuration_;;
   plot::Configuration configuration_;
-  ReaderThread reader_thread_;
+  WxReaderThread reader_thread_;
+  std::thread::id main_thread_id_;
   wxTimer modify_timer_;
 
   int64_t selected_id_ = 64; ///< The selected items block index (file position).
@@ -87,6 +98,10 @@ class MdfDocument : public wxDocument {
   void OnUpdatePlotChannelData(wxUpdateUIEvent& event);
 
   void OnModifyTimer(wxTimerEvent& event);
+
+  void OnAddLinePlot(wxCommandEvent& event);
+  void OnSampleUpdate(wxCommandEvent& event);
+
   wxDECLARE_DYNAMIC_CLASS(MdfDocument);
   wxDECLARE_EVENT_TABLE();
 };

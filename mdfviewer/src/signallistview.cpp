@@ -3,16 +3,21 @@
  * SPDX-License-Identifier: MIT
  */
 
+// ReSharper disable CppParameterMayBeConstPtrOrRef
 #include "signallistview.h"
 
 #include <algorithm>
 #include <ranges>
 
+#include <util/stringutil.h>
+#include "mdf/mdflogstream.h"
+
 #include "signalwindow.h"
 #include "childframe.h"
 #include "mdfdocument.h"
+#include "configwindow.h"
 
-#include "windowid.h"
+using namespace util::string;
 
 namespace mdf::viewer {
 SignalListView::SignalListView(wxWindow* parent, wxWindowID id)
@@ -28,12 +33,24 @@ SignalListView::SignalListView(wxWindow* parent, wxWindowID id)
     this);
   Bind(wxEVT_LIST_ITEM_UNCHECKED, &SignalListView::OnItemUnchecked,
     this);
-  Bind(wxEVT_LIST_ITEM_SELECTED, &SignalListView::OnItemSelected, this);
+  Bind(wxEVT_LIST_ITEM_SELECTED, &SignalListView::OnItemSelected,
+    this);
+  Bind(wxEVT_LIST_ITEM_ACTIVATED, &SignalListView::OnItemActivated,
+    this);
 }
 
 MdfDocument* SignalListView::GetDoc() const {
   const auto* signal_window = dynamic_cast<SignalWindow*>(GetParent());
   return signal_window != nullptr ? signal_window->GetDoc() : nullptr;
+}
+
+SignalWindow* SignalListView::GetSignalWindow() const {
+  return dynamic_cast<SignalWindow*>(GetParent());
+}
+
+ConfigWindow* SignalListView::GetConfigWindow() const {
+  const auto* signal_window = dynamic_cast<SignalWindow*>(GetParent());
+  return signal_window != nullptr ? signal_window->GetConfigWindow() : nullptr;
 }
 
 ChildFrame* SignalListView::GetChildFrame() const {
@@ -59,6 +76,47 @@ void SignalListView::Redraw() {
   if (selected >= 0 && selected < filtered_list_.size()) {
     Select(selected);
     EnsureVisible(selected);
+  }
+}
+
+void SignalListView::UpdateSelection() const {
+  const long item = GetFirstSelected();
+  if (item < 0) {
+    return;
+  }
+  const auto index = static_cast<size_t>(item);
+  if (index >= filtered_list_.size()) {
+    return;
+  }
+
+  ISignal* signal = filtered_list_[index];
+  if (signal == nullptr) {
+    return;
+  }
+  MdfDocument* doc = GetDoc();
+  if (doc == nullptr) {
+    return;
+  }
+  const ConfigData data(signal->Reader(), signal->BlockIndex());
+  doc->SetLastConfigData(data);
+
+  if (ChildFrame* frame = GetChildFrame(); frame != nullptr) {
+    frame->RedrawDisplays();
+  }
+
+}
+
+void SignalListView::ClearSelection() const {
+  const MdfDocument* doc = GetDoc();
+  if (doc == nullptr) {
+    return;
+  }
+  SignalList signals = doc->GetSignalList();
+  for (ISignal* signal : signals) {
+    if (signal == nullptr) {
+      continue;
+    }
+    signal->SetSelected(false);
   }
 }
 
@@ -107,26 +165,48 @@ bool SignalListView::OnGetItemIsChecked(long item) const {
 
 void SignalListView::CreateFilterList() {
   filtered_list_.clear();
+
   const MdfDocument* doc = GetDoc();
-  if (doc == nullptr) {
+  const SignalWindow* parent = GetSignalWindow();
+  if (doc == nullptr || parent == nullptr) {
     return;
   }
-  const SignalList& signals = doc->GetSignalList();
-  for (const auto& signal : signals) {
-    if (!signal) {
+  std::string name_filter = parent->GetNameFilter();
+  if (name_filter.empty()) {
+    name_filter = "*";
+  } else if (name_filter.find_first_of('*') == std::string::npos) {
+    name_filter.push_back('*');
+  }
+  const std::string unit_filter = parent->GetUnitFilter();
+  const bool hide_no_samples = parent->GetHideNoSamples();
+  const bool hide_array_values = parent->GetHideArrayValues();
+
+  SignalList signal_list = doc->GetSignalList();
+  // The signal list is sorted by name, so no sorting is needed.
+  for (ISignal* signal : signal_list) {
+    if (signal == nullptr) {
+      continue;
+    }
+    const std::string& name = signal->Name();
+    const bool name_match = WildcardMatch(name, name_filter, true);
+    if (!name_match) {
+      continue;
+    }
+    if (!unit_filter.empty()) {
+      const bool unit_match = signal->Unit() == unit_filter;
+      if (!unit_match) {
+        continue;
+      }
+    }
+    if (hide_no_samples && signal->NofSamples() == 0) {
+      continue;
+    }
+    if (hide_array_values && signal->IsArray()) {
       continue;
     }
 
-    filtered_list_.push_back(signal.get());
+    filtered_list_.emplace_back(signal);
   }
-
-  std::ranges::sort(filtered_list_,
-    [](const ISignal* signalA, const ISignal* signalB)->bool {
-    if (signalA == nullptr || signalB == nullptr) {
-      return false;
-    }
-    return signalA->Name() < signalB->Name();
-  });
 }
 
 void SignalListView::OnItemChecked(wxListEvent& event) {
@@ -134,6 +214,7 @@ void SignalListView::OnItemChecked(wxListEvent& event) {
   if (item < 0) {
     return;
   }
+
   const auto index = static_cast<size_t>(item);
   if (index >= filtered_list_.size()) {
     return;
@@ -144,6 +225,7 @@ void SignalListView::OnItemChecked(wxListEvent& event) {
     return;
   }
   signal->SetSelected(true);
+  Select(item, true);
   RefreshItem(item);
 }
 
@@ -162,14 +244,24 @@ void SignalListView::OnItemUnchecked(wxListEvent& event) {
     return;
   }
   signal->SetSelected(false);
+  Select(item, true);
   RefreshItem(item);
 }
 
-void SignalListView::OnItemSelected(wxListEvent& event) {
+// ReSharper disable once CppMemberFunctionMayBeConst
+void SignalListView::OnItemSelected(wxListEvent&) {
+  if (const ConfigWindow* config_window = GetConfigWindow();
+      config_window != nullptr) {
+    config_window->UpdateSelection();
+  }
+}
+
+void SignalListView::OnItemActivated(wxListEvent& event) {
   const long item = event.GetIndex();
   if (item < 0) {
     return;
   }
+
   const auto index = static_cast<size_t>(item);
   if (index >= filtered_list_.size()) {
     return;
@@ -179,16 +271,16 @@ void SignalListView::OnItemSelected(wxListEvent& event) {
   if (signal == nullptr) {
     return;
   }
-  MdfDocument* doc = GetDoc();
-  if (doc == nullptr) {
-    return;
-  }
-  const ConfigData data(signal->Reader(), signal->BlockIndex());
-  doc->SetLastConfigData(data);
+  signal->SetSelected(true);
+  Select(item, true);
+  RefreshItem(item);
 
-  if (ChildFrame* frame = GetChildFrame(); frame != nullptr) {
-    frame->RedrawDisplays();
+  // Add item to the active display window
+  if (SignalWindow* signal_window = GetSignalWindow();
+      signal_window != nullptr) {
+    signal_window->UpdateDisplayWindow();
   }
+
 }
 
 } // mdf::viewer

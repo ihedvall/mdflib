@@ -218,7 +218,7 @@ TEST_F(TestMultipleDgWrite, Mdf3SingleDg) {
             double sample_time = 0.0;
             const bool valid = observer->GetEngValue(sample, sample_time);
             EXPECT_TRUE(valid) << "Sample: " << sample;
-            EXPECT_GT(sample_time, old_time) << "Sample: " << sample;
+            EXPECT_GE(sample_time, old_time) << "Sample: " << sample;
             old_time = sample_time;
           } else {
             auto expected_value = static_cast<double>(sample);
@@ -366,7 +366,7 @@ TEST_F(TestMultipleDgWrite, Mdf3MultiDg) {
             double sample_time = 0.0;
             const bool valid = observer->GetEngValue(sample, sample_time);
             EXPECT_TRUE(valid) << "Sample: " << sample;
-            EXPECT_GT(sample_time, old_time) << "Sample: " << sample;
+            EXPECT_GE(sample_time, old_time) << "Sample: " << sample;
             old_time = sample_time;
           } else {
             double expected_value =

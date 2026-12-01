@@ -7,20 +7,22 @@
 #include "mdfdocument.h"
 
 namespace mdf::viewer {
- class MdfView : public wxView  {
-  public:
-   MdfView() = default;
-   MdfDocument* GetDoc() const;
+class ChildFrame;
+class MdfView : public wxView  {
+ public:
+  MdfView() = default;
+  [[nodiscard]] MdfDocument* GetDoc() const;
+  [[nodiscard]] ChildFrame* GetChildFrame() const;
+  bool OnCreate(wxDocument* doc, long flags) override;
+  bool OnClose(bool del) override;
 
-   bool OnCreate(wxDocument* doc, long flags) override;
-   bool OnClose(bool del) override;
+  void OnDraw(wxDC *dc) override;
+  void OnUpdate(wxView *sender, wxObject *hint) override;
 
-   void OnDraw(wxDC *dc) override;
-   void OnUpdate(wxView *sender, wxObject *hint = nullptr) override;
 
-  private:
+ private:
 
-   wxDECLARE_DYNAMIC_CLASS(MdfView);
+  wxDECLARE_DYNAMIC_CLASS(MdfView);
 
  };
 }

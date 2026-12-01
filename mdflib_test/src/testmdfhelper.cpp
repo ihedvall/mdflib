@@ -36,7 +36,7 @@ TEST(MdfHelperTest, NsToLocalIsoTime) {
   const std::string iso_time = MdfHelper::NsToLocalIsoTime(now);
   std::cout << "Now: " << iso_time << std::endl;
   EXPECT_FALSE(iso_time.empty());
-  EXPECT_EQ(iso_time.size(), 23);
+  EXPECT_GE(iso_time.size(), 19); //Shall be 19 or 23 depending on ms >0
 }
 
 TEST(MdfHelperTest, NsToCanOpenDateArray) {

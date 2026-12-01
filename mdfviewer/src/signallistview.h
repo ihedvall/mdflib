@@ -15,13 +15,19 @@ namespace mdf::viewer {
 
 class MdfDocument;
 class ChildFrame;
+class ConfigWindow;
+class SignalWindow;
 
 class SignalListView : public wxListView {
 public:
   SignalListView(wxWindow* parent, wxWindowID id = wxID_ANY);
-  MdfDocument* GetDoc() const;
+  [[nodiscard]] MdfDocument* GetDoc() const;
+  [[nodiscard]] SignalWindow* GetSignalWindow() const;
+  [[nodiscard]] ConfigWindow* GetConfigWindow() const;
   [[nodiscard]] ChildFrame* GetChildFrame() const;
   void Redraw();
+  void UpdateSelection() const;
+  void ClearSelection() const;
 protected:
   [[nodiscard]] wxString OnGetItemText(long item, long column) const override;
   [[nodiscard]] bool OnGetItemIsChecked (long item) const override;
@@ -31,6 +37,7 @@ private:
   void OnItemChecked(wxListEvent& event);
   void OnItemUnchecked(wxListEvent& event);
   void OnItemSelected(wxListEvent& event);
+  void OnItemActivated(wxListEvent& event);
 };
 
 }  // namespace mdf::viewer

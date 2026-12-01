@@ -7,6 +7,8 @@
 
 #include <filesystem>
 #include <memory>
+#include <chrono>
+#include <algorithm>
 
 #include "mdf/ichannelgroup.h"
 #include "mdf/idatagroup.h"
@@ -15,12 +17,29 @@
 #include "mdfsignal.h"
 
 using namespace std::filesystem;
+using namespace std::chrono_literals;
 
 namespace mdf {
+
+ReaderThread::ReaderThread() {
+  read_thread_ = std::thread(&ReaderThread::WorkerThread, this);
+}
+
+ReaderThread::~ReaderThread() {
+  StopThread();
+}
+
+void ReaderThread::StopThread() {
+  stop_thread_ = true;
+  if (read_thread_.joinable()) {
+    read_thread_.join();
+  }
+}
 
 bool ReaderThread::AddMdfFile(const std::wstring& filename) {
   std::string fname;
   bool add = false;
+  std::lock_guard lock(signal_mutex_);
   try {
     path fullname(filename);
     fname = fullname.string();
@@ -51,6 +70,125 @@ bool ReaderThread::AddMdfFile(const std::wstring& filename) {
       << ", File: " << fname;
   }
   return add;
+}
+
+void ReaderThread::DeleteMdfFile(const std::wstring& filename) {
+  std::string fname;
+  std::lock_guard lock(signal_mutex_);
+  try {
+    path fullname(filename);
+    fname = fullname.filename().string();
+    auto itr = reader_list_.begin();
+    MdfReader* reader = nullptr;
+    for (; itr != reader_list_.end(); ++itr) {
+      const auto& read = *itr;
+      if (read && read->WFilename() == filename) {
+        reader = read.get();
+        break;;
+      }
+    }
+    if (reader == nullptr || itr == reader_list_.end()) {
+      return;;
+    }
+    DeleteSignals(*reader);
+    reader_list_.erase(itr);
+
+  } catch (const std::exception& error) {
+    MDF_ERROR() << "Failed to delete MDF file. Error: " << error.what()
+      << ", File: " << fname;
+  }
+}
+
+void ReaderThread::SetProgressInfo(size_t progress_value,
+                                   std::string progress_info) const {
+  std::lock_guard lock(progress_mutex_);
+  progress_value_ = progress_value;
+  progress_info_ = std::move(progress_info);
+}
+
+void ReaderThread::GetProgressInfo(size_t& progress_value,
+                                   std::string& progress_info) const {
+  std::lock_guard lock(progress_mutex_);
+  progress_value = progress_value_;
+  progress_info = progress_info_;
+}
+
+std::vector<ISignal*> ReaderThread::Signals() const {
+  std::vector<ISignal*> signals;
+  std::lock_guard lock(signal_mutex_);
+
+  try {
+    signals.resize(signal_list_.size(), nullptr);
+    size_t index = 0;
+    for (const auto& [channel, signal] :
+      signal_list_) {
+      signals[index] = signal.get();
+      ++index;
+    }
+    std::sort(signals.begin(), signals.end(),
+      [] (const ISignal* lhs, const ISignal* rhs) -> bool {
+        if (lhs == nullptr || rhs == nullptr) {
+          return false;
+        }
+        return lhs->Name() < rhs->Name();
+    });
+
+  } catch (const std::exception& error) {
+    MDF_ERROR() << "Failed to get signals. Error: " << error.what();
+  }
+  return signals;
+}
+
+std::vector<ISignal*> ReaderThread::SelectedSignals() const {
+  std::vector<ISignal*> signals;
+  std::lock_guard lock(signal_mutex_);
+
+  try {
+    signals.reserve(signal_list_.size());
+    for (const auto& [channel, signal] :
+      signal_list_) {
+      if (!signal || !signal->IsSelected()) {
+        continue;
+      }
+      signals.push_back(signal.get());
+    }
+    std::sort(signals.begin(), signals.end(),
+      [] (const ISignal* lhs, const ISignal* rhs) -> bool {
+        if (lhs == nullptr || rhs == nullptr) {
+          return false;
+        }
+        return lhs->Name() < rhs->Name();
+    });
+  } catch (const std::exception& error) {
+    MDF_ERROR() << "Failed to get selected signals. Error: " << error.what();
+  }
+  return signals;
+}
+
+ReaderList ReaderThread::Readers() const {
+  ReaderList readers;
+  std::lock_guard lock(signal_mutex_);
+  try {
+    readers.resize(reader_list_.size(), nullptr);
+    for (size_t index = 0; index < reader_list_.size(); ++index) {
+      MdfReader* reader = reader_list_[index].get();
+      readers[index] = reader;
+    }
+  } catch (const std::exception& error) {
+    MDF_ERROR() << "Failed to get files. Error: " << error.what();
+  }
+  return readers;
+}
+
+ISignal* ReaderThread::GetSignal(const IChannel* channel) const {
+  std::lock_guard lock(signal_mutex_);
+  const auto itr = signal_list_.find(channel);
+  return itr == signal_list_.cend() ? nullptr : itr->second.get();
+}
+
+void ReaderThread::FireValueUpdateEvent() {
+  // This function should be implemented to notify observers of value updates.
+  // This functionality is dependent on the user application.
 }
 
 void ReaderThread::CreateUniqueName(MdfReader& reader) const {
@@ -115,15 +253,215 @@ bool ReaderThread::CreateSignals(MdfReader& reader) {
           }
           auto signal = std::make_unique<MdfSignal>(&reader, data_group,
             channel_group, channel);
-          signal_list_.emplace_back(std::move(signal));
+          signal_list_.emplace(channel, std::move(signal));
         }
       }
     }
+
+    // Attach the master signals to all of the signal in the signal list
+    for (const auto& [channel, signal] : signal_list_) {
+      if (channel == nullptr || !signal) {
+        continue;
+      }
+      if (channel->Type() == ChannelType::Master ||
+          channel->Type() == ChannelType::VirtualMaster) {
+        signal->SetMaster(signal.get());
+      }
+      const IChannelGroup* channel_group = signal->ChannelGroup();
+      if (channel_group == nullptr) {
+        continue;
+      }
+      const IChannel* master = channel_group->GetMasterChannel();
+      if (master == nullptr) {
+        continue;
+      }
+      const auto itr = signal_list_.find(master);
+      if (itr != signal_list_.cend()) {
+        signal->SetMaster(itr->second.get());
+      }
+    }
+
     create = true;
   } catch (const std::exception& error) {
     MDF_ERROR() << "Failed to create signals. Error: " << error.what();
   }
   return create;
+}
+
+void ReaderThread::DeleteSignals(const MdfReader& reader) {
+  for (auto itr = signal_list_.begin(); itr != signal_list_.end();
+    /* No ++itr here */) {
+    const ISignal* signal = itr->second.get();
+    if (signal == nullptr) {
+      itr = signal_list_.erase(itr);
+      continue;
+    }
+    const MdfReader* read = signal->Reader();
+    if (read == &reader) {
+      itr = signal_list_.erase(itr);
+      continue;
+    }
+    ++itr;
+  }
+}
+
+void ReaderThread::WorkerThread() {
+  bool fetch_value = false;
+  while(!stop_thread_) {
+    // Check if any active channels should be fetched.
+    // Activate the master channel as well in this scan
+    if (fetch_value) {
+      std::this_thread::yield();
+    } else {
+      std::this_thread::sleep_for(100ms);
+    }
+
+    fetch_value = false;
+    {
+      std::lock_guard lock(signal_mutex_);
+      CreateFetchList();
+      if (fetch_map_.empty()) {
+        continue;
+      }
+      CreateReadList();
+      if (stop_thread_) {
+        continue;
+      }
+
+      FetchData();
+      if (stop_thread_) {
+        continue;
+      }
+      FireValueUpdateEvent();
+      fetch_value = true;
+    }
+  }
+}
+
+void ReaderThread::CreateFetchList() {
+  fetch_map_.clear();
+
+  for (const auto& [channel, signal] : signal_list_) {
+    if (!signal || channel == nullptr) {
+      continue;
+    }
+    if (signal->IsActive() && !signal->HaveData()) {
+      fetch_map_.emplace(channel, signal.get());
+    }
+  }
+
+  std::set<const IChannel*> master_channels;
+  for (const auto& [channel, signal] : fetch_map_) {
+    if (signal == nullptr) {
+      continue;
+    }
+    const IChannelGroup* channel_group = signal->ChannelGroup();
+    if (channel_group == nullptr) {
+      continue;
+    }
+    const IChannel* master = channel_group->GetMasterChannel();
+    if (master == nullptr || master == channel) {
+      continue;
+    }
+    master_channels.emplace(master);
+  }
+
+  for (const auto& [channel, signal] : signal_list_) {
+    if (!signal || signal->HaveData() || signal->IsActive()
+        || channel == nullptr) {
+      continue;
+    }
+    const auto itr_master = master_channels.find(channel);
+    if (itr_master == master_channels.cend()) {
+      continue;
+    }
+    signal->SetActive(true);
+    fetch_map_.emplace(channel, signal.get());
+  }
+}
+
+void ReaderThread::CreateReadList() {
+  read_info_list_.clear();
+  // Create a list that is sorted on reader, DG to minimize the read.
+  for (const auto& [channel, signal] : fetch_map_) {
+    if (signal == nullptr || channel == nullptr) {
+      continue;
+    }
+    MdfReader* reader = signal->Reader();
+    IDataGroup* data_group = signal->DataGroup();
+    const IChannelGroup* channel_group = signal->ChannelGroup();
+    if (reader == nullptr || data_group == nullptr || channel_group == nullptr) {
+      continue;
+    }
+    auto itr = std::find_if(read_info_list_.begin(),
+           read_info_list_.end(),
+      [&] (const auto& read_info)->bool {
+         return read_info.reader == reader &&
+                read_info.data_group == data_group;
+    });
+    if (itr == read_info_list_.end()) {
+      ReadInfo read_info;
+      read_info.reader = reader;
+      read_info.data_group = data_group;
+      auto observer = CreateChannelObserver(
+        *data_group,*channel_group, *channel);
+      read_info.observer_list.emplace_back(std::move(observer));
+      read_info_list_.emplace_back(std::move(read_info));
+    } else {
+      ReadInfo& read_info = *itr;
+      read_info.reader = reader;
+      read_info.data_group = data_group;
+      auto observer = CreateChannelObserver(
+        *data_group,*channel_group, *channel);
+
+      read_info.observer_list.emplace_back(std::move(observer));
+    }
+  }
+}
+
+void ReaderThread::FetchData() {
+  if (read_info_list_.empty()) {
+    return;
+  }
+
+  size_t read_count = 0;
+  for (auto& read_info : read_info_list_) {
+    MdfReader* reader = read_info.reader;
+    IDataGroup* data_group = read_info.data_group;
+    if (reader == nullptr || data_group == nullptr) {
+      continue;
+    }
+    const size_t progress = read_count * 100U / read_info_list_.size();
+    SetProgressInfo(progress, reader->ShortName());
+    const bool read_data = reader->ReadData(*data_group);
+    if (!read_data) {
+      const std::string filename = reader->Filename();
+      MDF_ERROR() << "Failed to read data from file. File: " << filename;
+    }
+    for (auto& observer : read_info.observer_list) {
+      if (!observer) {
+        continue;
+      }
+      const IChannel& channel = observer->Channel();
+      auto itr = fetch_map_.find(&channel);
+      if (itr == fetch_map_.end()) {
+        continue;
+      }
+      ISignal* signal = itr->second;
+      if (signal == nullptr) {
+        continue;
+      }
+      signal->SetData(std::move(observer));
+      signal->SetHaveData(true);
+    }
+    ++read_count;
+  }
+  if (!fetch_map_.empty()) {
+    SetProgressInfo(100, "Ready");
+
+  }
+  fetch_map_.clear();
+  read_info_list_.clear();
 }
 
 } // mdf

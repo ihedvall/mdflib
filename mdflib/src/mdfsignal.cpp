@@ -1,8 +1,11 @@
-//
-// Created by ihedv on 2026-11-08.
-//
+/*
+ * Copyright 2026 Ingemar Hedvall
+ * SPDX-License-Identifier: MIT
+ */
 
 #include "mdfsignal.h"
+
+#include "mdf/mdfreader.h"
 
 namespace mdf {
 MdfSignal::MdfSignal(MdfReader* reader, IDataGroup* data_group,
@@ -20,6 +23,18 @@ MdfSignal::MdfSignal(MdfReader* reader, IDataGroup* data_group,
   }
 }
 
+void MdfSignal::SetSelected(bool selected) {
+  selected_ = selected;
+}
+
+void MdfSignal::SetActive(bool active) {
+  active_ = active;
+}
+
+void MdfSignal::SetHaveData(bool have_data) {
+  have_data_ = have_data;
+}
+
 std::string MdfSignal::Description() const {
   return channel_ != nullptr ? channel_->Description() : std::string();
 }
@@ -33,12 +48,17 @@ size_t MdfSignal::NofSamples() const {
 }
 
 std::string MdfSignal::Source() const {
+  // Filename|DG Name|CG Name|Channel Name
+
   std::ostringstream temp;
+  if (reader_ != nullptr) {
+    temp << reader_->Filename() << "|";
+  }
   if (data_group_ != nullptr) {
-    temp << data_group_->Name() << "/";
+    temp << data_group_->Name() << "|";
   }
   if (channel_group_ != nullptr) {
-    temp << channel_group_->Name() << "/";
+    temp << channel_group_->Name() << "|";
   }
   if (channel_ != nullptr) {
     temp << channel_->Name();
@@ -49,17 +69,71 @@ std::string MdfSignal::Source() const {
 MdfReader* MdfSignal::Reader() const {
   return reader_;
 }
+IDataGroup* MdfSignal::DataGroup() const {
+  return data_group_;
+}
+
+const IChannelGroup* MdfSignal::ChannelGroup() const {
+  return channel_group_;
+}
+
+const IChannel* MdfSignal::Channel() const {
+  return channel_;
+}
+
+double MdfSignal::Min() const {
+  double min = 0.0;
+  if (channel_ != nullptr) {
+    if (const auto range = channel_->Range();
+        range.has_value() ) {
+      min = range.value().first;
+    }
+  }
+  return min;
+}
+
+double MdfSignal::Max() const {
+  double max = 0.0;
+  if (channel_ != nullptr) {
+    if (const auto range = channel_->Range();
+        range.has_value() ) {
+      max = range.value().second;
+    }
+  }
+  return max;
+}
 
 int64_t MdfSignal::BlockIndex() const {
   return channel_ != nullptr ? channel_->Index() : -1;
 }
 
-const IChannelObserver* MdfSignal::SignalData() const {
-  return nullptr;
-}
+bool MdfSignal::IsArray() const {
+  if (channel_ == nullptr) {
+    return false;
+  }
+  switch (channel_->Type()) {
+    case ChannelType::VariableLength:
+    case ChannelType::MaxLength:
+      return true;
 
-const IChannelObserver* MdfSignal::MasterData() const {
-  return nullptr;
+    default:
+      break;
+  }
+  switch (channel_->DataType()) {
+    case ChannelDataType::StringAscii:
+    case ChannelDataType::StringUTF8:
+    case ChannelDataType::StringUTF16Be:
+    case ChannelDataType::StringUTF16Le:
+    case ChannelDataType::ByteArray:
+    case ChannelDataType::MimeSample:
+    case ChannelDataType::MimeStream:
+      return true;
+
+    default:
+      break;
+  }
+  return false;
+
 }
 
 } // mdf

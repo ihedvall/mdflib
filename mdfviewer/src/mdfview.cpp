@@ -16,22 +16,45 @@ MdfDocument *MdfView::GetDoc() const {
   return dynamic_cast<MdfDocument*>(GetDocument());
 }
 
-void MdfView::OnDraw(wxDC*) {
-
+ChildFrame* MdfView::GetChildFrame() const {
+  return dynamic_cast<ChildFrame*>(GetFrame());
 }
+
+void MdfView::OnDraw(wxDC*) {
+}
+
 bool MdfView::OnCreate(wxDocument *doc, long flags) {
-  if (!wxView::OnCreate( doc,flags)) {
+  if (doc == nullptr || !wxView::OnCreate( doc,flags)) {
+    return false;
+  }
+  const MdfDocument* my_doc = GetDoc();
+  if (my_doc == nullptr) {
     return false;
   }
 
-  auto & app = wxGetApp();
+  const auto& app = wxGetApp();
   if (auto* parent = dynamic_cast<MainFrame*>(app.GetTopWindow());
     parent != nullptr) {
-    auto* sub_frame = new ChildFrame(doc, this, parent,wxID_ANY,"MDF File");
-    sub_frame->Maximize(true);
-    sub_frame->Show();
-    sub_frame->Update();
+    auto* frame = new ChildFrame(doc, this, parent,wxID_ANY,"MDF File");
 
+    frame->Show();
+    frame->Update();
+    SetFrame(frame);
+
+    switch (my_doc->GetNofDocs()) {
+      case 0:
+      case 1:
+        frame->Maximize(true);
+        break;
+
+      case 2:
+        parent->Tile(wxHORIZONTAL);
+        break;
+
+      default:
+        parent->Cascade();
+        break;
+    }
   }
 
   return true;
@@ -43,9 +66,13 @@ bool MdfView::OnClose(bool del) {
 void MdfView::OnUpdate(wxView *sender, wxObject *hint) {
   wxView::OnUpdate(sender, hint);
   auto* frame = GetFrame();
-  if (frame != nullptr) {
+  const MdfDocument* doc = GetDoc();
+  if (frame != nullptr && doc != nullptr) {
+    const wxString title = doc->GetConfiguration().GetName();
     frame->Update();
+    frame->SetLabel(title);
   }
 }
 
-}
+
+}  // namespace mdf::viewer

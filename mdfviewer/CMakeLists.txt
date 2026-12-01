@@ -16,16 +16,6 @@ add_executable(mdfview
         src/windowid.h
         src/channelobserverlistview.cpp src/channelobserverlistview.h
         src/channelobserverframe.cpp src/channelobserverframe.h
-        src/util/csvwriter.cpp src/util/csvwriter.h
-        src/util/ilogger.cpp src/util/ilogger.h
-        src/util/logconfig.cpp src/util/logconfig.h
-        src/util/logconsole.cpp src/util/logconsole.h
-        src/util/logfile.cpp src/util/logfile.h
-        src/util/logging.cpp src/util/logging.h
-        src/util/logmessage.cpp src/util/logmessage.h
-        src/util/logstream.cpp src/util/logstream.h
-        src/util/stringutil.cpp src/util/stringutil.h
-        src/util/timestamp.cpp src/util/timestamp.h
         src/samplereductionframe.cpp src/samplereductionframe.h
         src/samplereductionlistview.cpp src/samplereductionlistview.h
         src/configwindow.cpp src/configwindow.h
@@ -33,7 +23,9 @@ add_executable(mdfview
         src/displaywindow.cpp src/displaywindow.h
         src/infowindow.cpp src/infowindow.h
         src/signalwindow.cpp src/signalwindow.h
-        src/signallistview.cpp src/signallistview.h)
+        src/signallistview.cpp src/signallistview.h
+        src/wxreaderthread.cpp
+        src/wxreaderthread.h)
 
 target_include_directories(mdfview PRIVATE
         mdf
@@ -56,6 +48,7 @@ endif()
 target_link_libraries(mdfview PRIVATE mdf)
 
 include(${CMAKE_SOURCE_DIR}/script/boost.cmake)
+include(${CMAKE_SOURCE_DIR}/script/utillib.cmake)
 include(${CMAKE_SOURCE_DIR}/script/wxwidgets.cmake)
 include(${CMAKE_SOURCE_DIR}/script/wx2dplot.cmake)
 
@@ -63,8 +56,10 @@ target_link_libraries(mdfview PRIVATE
     Boost::process
     Boost::filesystem
     Boost::locale
+    util
     wx2dplot
     wxWidgets::wxWidgets
+    wxmathplot_static
 )
 
 if(MINGW)

@@ -22,20 +22,32 @@ public:
                      const IChannelGroup* channel_group,
                      const IChannel* channel);
   ~MdfSignal() override = default;
+
+  void SetSelected(bool selected) override;
+  void SetActive(bool active) override;
+  void SetHaveData(bool have_data) override;
   [[nodiscard]] std::string Description() const override;
   [[nodiscard]] std::string Unit() const override;
   [[nodiscard]] size_t NofSamples() const override;
   [[nodiscard]] std::string Source() const override;
   [[nodiscard]] MdfReader* Reader() const override;
+  [[nodiscard]] IDataGroup* DataGroup() const override;
+  [[nodiscard]] const IChannelGroup* ChannelGroup() const override;
+  [[nodiscard]] const IChannel* Channel() const override;
+  [[nodiscard]] double Min() const override;
+  [[nodiscard]] double Max() const override;
+
   [[nodiscard]] int64_t BlockIndex() const override;
-  [[nodiscard]] const IChannelObserver* SignalData() const override;
-  [[nodiscard]] const IChannelObserver* MasterData() const override;
+  [[nodiscard]] bool IsArray() const override;
+
+
 
  protected:
   MdfReader* reader_ = nullptr;
   IDataGroup* data_group_ = nullptr;
   const IChannelGroup* channel_group_ = nullptr;
   const IChannel* channel_ = nullptr;
+  ISignal* master_ = nullptr;
 
 };
 

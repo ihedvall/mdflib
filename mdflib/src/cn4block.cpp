@@ -380,6 +380,9 @@ std::string Cn4Block::Unit() const {
 }
 
 void Cn4Block::GetBlockProperty(BlockPropertyList &dest) const {
+  dest.emplace_back("Name", Name(), Description(), BlockItemType::HeaderItem);
+  dest.emplace_back("", "", "", BlockItemType::BlankItem);
+
   MdfBlock::GetBlockProperty(dest);
 
   dest.emplace_back("Links", "", "", BlockItemType::HeaderItem);
@@ -427,10 +430,29 @@ void Cn4Block::GetBlockProperty(BlockPropertyList &dest) const {
   dest.emplace_back("", "", "", BlockItemType::BlankItem);
 
   dest.emplace_back("Information", "", "", BlockItemType::HeaderItem);
-  dest.emplace_back("Id", std::to_string(Index()));
+
   dest.emplace_back("Name", name_);
+  if (const std::string display_name = DisplayName(); !display_name.empty()) {
+    dest.emplace_back("Display Name", display_name);
+  }
   dest.emplace_back("Description", Description());
   dest.emplace_back("Unit", Unit());
+  if ( const IChannelGroup* channel_group = ChannelGroup();
+       channel_group != nullptr) {
+    dest.emplace_back("Channel Group", channel_group->Name() );
+    dest.emplace_back("Number of Samples",
+      std::to_string(channel_group->NofSamples()));
+    if (const IDataGroup* data_group = channel_group->DataGroup();
+        data_group != nullptr ) {
+      dest.emplace_back("Data Group", data_group->Name());
+    }
+
+    if (const IChannel* master = channel_group->GetMasterChannel();
+        master != nullptr) {
+      dest.emplace_back("Master Channel", master->Name());
+      dest.emplace_back("Master Unit", master->Unit());
+    }
+  }
   dest.emplace_back("Channel Type", MakeTypeString(type_));
   dest.emplace_back("Synchronization Type", MakeSyncString(sync_type_));
   dest.emplace_back("Data Type", MakeDataTypeString(data_type_));
@@ -453,7 +475,7 @@ void Cn4Block::GetBlockProperty(BlockPropertyList &dest) const {
   }
 }
 
-uint64_t Cn4Block::Read(std::streambuf& buffer) {
+uint64_t Cn4Block::Read(std::streambuf& buffer) { // NOLINT(*-no-recursion)
   uint64_t bytes = ReadHeader4(buffer);
   bytes += ReadNumber(buffer, type_);
   bytes += ReadNumber(buffer, sync_type_);

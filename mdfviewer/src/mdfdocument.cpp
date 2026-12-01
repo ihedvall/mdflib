@@ -4,10 +4,11 @@
  */
 // ReSharper disable CppMemberFunctionMayBeConst
 #include <sstream>
-
+#include <cstdint>
 #include <filesystem>
 #include <algorithm>
 #include <ranges>
+
 
 #include <boost/asio.hpp>
 #include <boost/process.hpp>
@@ -32,6 +33,9 @@
 #include "samplereductionframe.h"
 #include "cn4block.h"
 #include "mainframe.h"
+#include "mdfview.h"
+#include "childframe.h"
+#include "displaywindow.h"
 
 using namespace util::log;
 
@@ -42,6 +46,8 @@ using namespace boost::algorithm;
 using namespace plot;
 
 namespace {
+
+
 /**
  * Creates a CSV file using sample observers as input.
  *
@@ -153,6 +159,7 @@ std::string CreateGnuPlotFile(const mdf::ChannelObserverList& list, const std::s
 } // end namespace
 
 namespace mdf::viewer {
+wxDEFINE_EVENT(SAMPLE_UPDATE_EVENT, wxCommandEvent);
 wxIMPLEMENT_DYNAMIC_CLASS(MdfDocument, wxDocument) // NOLINT
 
 wxBEGIN_EVENT_TABLE(MdfDocument, wxDocument) // NOLINT
@@ -166,8 +173,42 @@ wxBEGIN_EVENT_TABLE(MdfDocument, wxDocument) // NOLINT
   EVT_MENU(kIdShowSrData, MdfDocument::OnShowSrData)
   EVT_UPDATE_UI(kIdPlotChannelData, MdfDocument::OnUpdatePlotChannelData)
   EVT_MENU(kIdPlotChannelData, MdfDocument::OnPlotChannelData)
+  EVT_MENU(kIdAddLinePlot, MdfDocument::OnAddLinePlot)
 wxEND_EVENT_TABLE()
 
+MdfDocument::MdfDocument()
+  : reader_thread_(this),
+    main_thread_id_(std::this_thread::get_id()) {
+  modify_timer_.Bind(wxEVT_TIMER, &MdfDocument::OnModifyTimer, this);
+  modify_timer_.Start(1000);
+  Bind(SAMPLE_UPDATE_EVENT, &MdfDocument::OnSampleUpdate, this);
+}
+
+MdfDocument::~MdfDocument() {
+  modify_timer_.Stop();
+  modify_timer_.Unbind(wxEVT_TIMER, &MdfDocument::OnModifyTimer, this);
+
+  // Close all ObserverFrame
+  wxWindowList::compatibility_iterator node = wxTopLevelWindows.GetFirst();
+  std::vector<wxWindow*>  win_list;
+  while (node)
+  {
+    wxWindow* win = node->GetData();
+    // do something with "win"
+    if (auto* obs_win = dynamic_cast<ChannelObserverFrame*>(win);obs_win != nullptr) {
+      win_list.push_back(win);
+    }
+    if (auto* sr_win = dynamic_cast<SampleReductionFrame*>(win);sr_win != nullptr) {
+      win_list.push_back(win);
+    }
+    node = node->GetNext();
+  }
+  for (auto* obs : win_list) {
+    if (obs != nullptr) {
+      obs->Close(true);
+    }
+  }
+}
 bool MdfDocument::OnOpenDocument(const wxString &filename) {
   std::wstring config_file;
   std::wstring mdf_file;
@@ -212,6 +253,12 @@ bool MdfDocument::OnOpenDocument(const wxString &filename) {
   SetConfigFilename(config_file);
   if (!mdf_file.empty()) {
     AddMdfFile(mdf_file, false);
+    // If it is a new config file, treat it as a temporary configuration.
+    // Only save if it if any layouts are added.
+    if (!config_exists) {
+      original_configuration_ = configuration_;
+    }
+
     UpdateAllViews();
   }
 
@@ -251,6 +298,37 @@ void MdfDocument::AddMdfFile(const std::wstring& filename,
   if (!add_reader_only && add) {
     configuration_.AddFile(fname);
   }
+}
+
+MdfView* MdfDocument::GetMdfView() const {
+  return dynamic_cast<MdfView*>(GetFirstView());
+}
+
+DisplayWindow* MdfDocument::GetDisplayWindow() const {
+  MdfView* view = GetMdfView();
+  if (view == nullptr) {
+    return nullptr;
+  }
+  ChildFrame* frame = view->GetChildFrame();
+  return frame->GetDisplayWindow();
+}
+
+ConfigWindow* MdfDocument::GetConfigWindow() const {
+  MdfView* view = GetMdfView();
+  if (view == nullptr) {
+    return nullptr;
+  }
+  ChildFrame* frame = view->GetChildFrame();
+  return frame->GetConfigWindow();
+}
+
+size_t MdfDocument::GetNofDocs() const {
+  const wxDocManager* manager = GetDocumentManager();
+  if (manager == nullptr) {
+    return 0;
+  }
+  const std::vector<wxDocument*> doc_list = manager->GetDocumentsVector();
+  return doc_list.size();
 }
 
 MdfBlock* MdfDocument::GetBlock(const MdfReader* reader, int64_t id) {
@@ -847,35 +925,126 @@ void MdfDocument::OnModifyTimer(wxTimerEvent&) {
   Modify(configuration_ != original_configuration_);
 }
 
-MdfDocument::MdfDocument() {
-  modify_timer_.Bind(wxEVT_TIMER, &MdfDocument::OnModifyTimer, this);
-  modify_timer_.Start(1000);
+void MdfDocument::OnAddLinePlot(wxCommandEvent&) {
+  DisplayWindow* display_window = GetDisplayWindow();
+  if (display_window == nullptr) {
+    return;
+  }
+  display_window->AddLinePlot();
 }
 
-MdfDocument::~MdfDocument() {
-  modify_timer_.Stop();
-  modify_timer_.Unbind(wxEVT_TIMER, &MdfDocument::OnModifyTimer, this);
+void MdfDocument::OnSampleUpdate(wxCommandEvent& event) {
+  // Update the sample data values in all layers.
+  MDF_DEBUG() << "OnSampleUpdate " <<
+    (std::this_thread::get_id() == main_thread_id_ ? "Main thread": "Other thread") ;
 
-  // Close all ObserverFrame
-  wxWindowList::compatibility_iterator node = wxTopLevelWindows.GetFirst();
-  std::vector<wxWindow*>  win_list;
-  while (node)
-  {
-    wxWindow* win = node->GetData();
-    // do something with "win"
-    if (auto* obs_win = dynamic_cast<ChannelObserverFrame*>(win);obs_win != nullptr) {
-      win_list.push_back(win);
+  Configuration& config = GetConfiguration();
+  auto& layers = config.GetLayers();
+  for (auto& layer : layers) {
+    // const size_t page = layer.GetIndex();
+    auto& layer_signals = layer.GetSignals();
+    for (Signal& layer_signal : layer_signals) {
+
+      const IChannel* channel = layer_signal.GetUserObject<IChannel>();
+      if (channel == nullptr) {
+        continue;
+      }
+
+      const ISignal* mdf_signal = reader_thread_.GetSignal(channel);
+      if (mdf_signal == nullptr) {
+        continue;
+      }
+
+      AddSignalValues(layer_signal, *mdf_signal);
+
     }
-    if (auto* sr_win = dynamic_cast<SampleReductionFrame*>(win);sr_win != nullptr) {
-      win_list.push_back(win);
-    }
-    node = node->GetNext();
+    auto* event1 = new wxCommandEvent(PROJECT_CHANGED);
+    layer.QueueEvent(event1);
   }
-  for (auto* obs : win_list) {
-    if (obs != nullptr) {
-      obs->Close(true);
-    }
+
+}
+
+
+void MdfDocument::AddSignalValues(Signal& layer_signal,
+                                    const ISignal& mdf_signal) {
+  const ISignal* master = mdf_signal.GetMaster();
+  const SignalValueType data_type = layer_signal.GetType();
+
+  if (!mdf_signal.HaveData() || (master != nullptr && !master->HaveData())) {
+    // Cannot assigning any values
+    return;
   }
+  const IChannelObserver* value_observer = mdf_signal.Data();
+  if (value_observer == nullptr) {
+    return;
+  }
+  const size_t current_count = layer_signal.SignalValues().GetSize();
+  const IChannelObserver* master_observer = master != nullptr ?
+                                            master->Data() : nullptr;
+  const size_t sample_count = value_observer->NofSamples();
+  if (current_count >= sample_count) {
+    // It is already filled with values
+    return;
+  }
+  SignalValueList& signal_values = layer_signal.SignalValues();
+
+  try {
+    std::vector<double> x_values;
+    if (master_observer == nullptr) {
+      x_values.resize(sample_count);
+      for (size_t sample = 0; sample < sample_count; ++sample) {
+        x_values[sample] = static_cast<double>(sample);
+      }
+    } else {
+      master_observer->GetEngSamples(x_values);
+    }
+    std::vector<bool> y_valid_list;
+    switch (data_type) {
+      case SignalValueType::kInt: {
+        std::vector<int64_t> y_values;
+        y_valid_list = value_observer->GetEngSamples(y_values);
+        signal_values.AttachValues(y_values, x_values,
+          y_valid_list);
+        break;
+      }
+
+      case SignalValueType::kUint: {
+        std::vector<uint64_t> y_values;
+        y_valid_list = value_observer->GetEngSamples(y_values);
+        signal_values.AttachValues(y_values, x_values,
+          y_valid_list);
+        break;
+      }
+/*
+      case SignalValueType::kString: {
+        std::vector<std::string> y_values;
+        y_valid_list = value_observer->GetEngSamples(y_values);
+        signal_values.AttachValues(y_values, x_values,
+          y_valid_list);
+        break;
+      }
+
+      case SignalValueType::kByteArray: {
+        std::vector<std::vector<uint8_t>> y_values;
+        y_valid_list = value_observer->GetEngSamples(y_values);
+        signal_values.AttachValues(y_values, x_values,
+          y_valid_list);
+        break;
+      }
+*/
+      case SignalValueType::kFloat:
+      default: {
+        std::vector<double> y_values;
+        y_valid_list = value_observer->GetEngSamples(y_values);
+        signal_values.AttachValues(y_values, x_values,
+          y_valid_list);
+        break;
+      }
+    }
+  } catch (const std::exception& err) {
+    MDF_ERROR() << "Failed to add signal values. Error: " << err.what();
+  }
+
 }
 
 } // namespace mdf::viewer

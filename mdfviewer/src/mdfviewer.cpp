@@ -17,8 +17,8 @@
 #include <wx/utils.h>
 
 
-#include "util/logconfig.h"
-#include "util/logstream.h"
+#include <util/logconfig.h>
+#include <util/logstream.h>
 #include "mdf/mdflogstream.h"
 #include "plot/plotlogstream.h"
 
@@ -45,7 +45,10 @@ void MdfLogFunc(const MdfLocation& location, mdf::MdfLogSeverity severity,
   LogMessage message;
   message.message = text;
   message.severity = static_cast<LogSeverity>(severity);
-
+  message.line = location.line;
+  message.column = location.column;
+  message.file = location.file;
+  message.function = location.function;
   log_config.AddLogMessage(message);
 }
 
@@ -53,9 +56,12 @@ void PlotLogFunc(const std::source_location& location, PlotLogSeverity severity,
              const std::string& text) {
   auto &log_config = LogConfig::Instance();
   LogMessage message;
-  message.location = location;
   message.message = text;
   message.severity = static_cast<LogSeverity>(severity);
+  message.line = location.line();
+  message.column = location.column();
+  message.file = location.file_name();
+  message.function = location.function_name();
 
   log_config.AddLogMessage(message);
 }

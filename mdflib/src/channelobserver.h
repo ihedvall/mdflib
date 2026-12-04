@@ -67,6 +67,17 @@ class ChannelObserver : public IChannelObserver {
   bool GetSampleByteArray(uint64_t sample,
                           std::vector<uint8_t>& value) const override;
 
+  bool GetFloatSamples(std::vector<double>& values) const override {
+    if constexpr (std::is_arithmetic_v<T>) {
+      if (array_size_ == 1) {
+        values.assign(value_list_.begin(), value_list_.end());
+        values.resize(static_cast<size_t>(NofSamples()), 0.0);
+        return true;
+      }
+    }
+    return false;
+  }
+
  public:
   // The value list holds the array elements of each sample after each other.
   bool GetSampleByteArray(uint64_t sample, std::vector<uint8_t>& value,

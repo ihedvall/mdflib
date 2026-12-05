@@ -306,9 +306,7 @@ std::vector<bool> IChannelObserver::GetChannelSamples(
   if constexpr (std::is_same_v<V, double>) {
     // One call for all samples instead of a virtual call for each sample
     if (GetFloatSamples(values)) {
-      std::vector<bool> valid_array(valid_list_);
-      valid_array.resize(nof_samples, false);
-      return valid_array;
+      return valid_list_;
     }
   }
   std::vector<bool> valid_array(nof_samples, false);
@@ -431,7 +429,6 @@ std::vector<bool> IChannelObserver::GetEngSamples(
     if (channel_.DataType() <= ChannelDataType::FloatBe &&
         GetFloatSamples(values)) {
       std::vector<bool> valid_array(valid_list_);
-      valid_array.resize(values.size(), false);
       for (size_t sample = 0; sample < values.size(); ++sample) {
         const double value = values[sample];
         values[sample] = 0.0;

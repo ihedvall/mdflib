@@ -71,7 +71,6 @@ class ChannelObserver : public IChannelObserver {
     if constexpr (std::is_arithmetic_v<T>) {
       if (array_size_ == 1) {
         values.assign(value_list_.begin(), value_list_.end());
-        values.resize(static_cast<size_t>(NofSamples()), 0.0);
         return true;
       }
     }

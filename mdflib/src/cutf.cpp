@@ -300,8 +300,9 @@ size_t cutf_16to8(uint16_t* start, uint16_t* end, uint8_t* out, size_t outsize)
     while(start != end) {
         uint32_t cp = CUTF_MASK16(*start);
         ++start;
-        // Take care of surrogate pairs first
-        if(CUTF_IS_LEAD_SURROGATE(cp)) {
+        // Take care of surrogate pairs first. A lead surrogate without a trail
+        // surrogate is passed on as it is, like a lone trail surrogate.
+        if(CUTF_IS_LEAD_SURROGATE(cp) && start != end && CUTF_IS_TRAIL_SURROGATE(*start)) {
             uint32_t trail_surrogate = CUTF_MASK16(*start);
             ++start;
             cp = (cp << 10) + trail_surrogate + CUTF_SURROGATE_OFFSET;

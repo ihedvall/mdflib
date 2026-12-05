@@ -205,6 +205,17 @@ TEST(MdfHelperTest, Utf16ToUtf8) {
   std::cout << std::endl;
 }
 
+TEST(MdfHelperTest, Utf16ToUtf8LoneLeadSurrogate) {
+  EXPECT_EQ(MdfHelper::Utf16ToUtf8(L"a\U0001F600"), "a\xF0\x9F\x98\x80");
+
+  std::wstring utf16_text = L"a";
+  utf16_text.push_back(static_cast<wchar_t>(0xD83D));
+  EXPECT_EQ(MdfHelper::Utf16ToUtf8(utf16_text), "a\xED\xA0\xBD");
+
+  utf16_text.push_back(L'b');
+  EXPECT_EQ(MdfHelper::Utf16ToUtf8(utf16_text), "a\xED\xA0\xBD" "b");
+}
+
 TEST(MdfHelperTest, Utf8ToUtf16) {
   constexpr std::string_view latin1_text = "ÅÄÖ";
   const std::string ref_utf8 = conv::to_utf<char>(std::string(latin1_text),

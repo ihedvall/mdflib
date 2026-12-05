@@ -801,4 +801,61 @@ TEST_F(TestMdfTask, TestCsvQuotes) {
       << header;
   EXPECT_NE(row.find("\"said \"\"on\"\"\""), std::string::npos) << row;
 }
+
+TEST_F(TestMdfTask, TestCsvGroupNameWithPath) {
+  path test_dir(kTestDir);
+  test_dir.append("csv_group_name");
+  const path dest_dir = test_dir / "out";
+  create_directories(dest_dir);
+
+  // One data group with a channel group per name, so the names are used
+  const auto export_csv = [&](const std::string& stem,
+                              const std::vector<std::string>& name_list) {
+    const path mdf_file = test_dir / (stem + ".mf4");
+    auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf4Basic);
+    ASSERT_TRUE(writer->Init(mdf_file.string()));
+    auto* data_group = writer->Header()->CreateDataGroup();
+    for (const auto& name : name_list) {
+      auto* group = data_group->CreateChannelGroup();
+      group->Name(name);
+      auto* master = group->CreateChannel("Time");
+      master->Type(ChannelType::Master);
+      master->DataType(ChannelDataType::FloatLe);
+      master->DataBytes(8);
+      auto* value = group->CreateChannel("Value");
+      value->DataType(ChannelDataType::FloatLe);
+      value->DataBytes(8);
+    }
+    ASSERT_TRUE(writer->InitMeasurement());
+    const uint64_t start = MdfHelper::NowNs();
+    writer->StartMeasurement(start);
+    for (auto* group : data_group->ChannelGroups()) {
+      writer->SaveSample(*group, start);
+    }
+    writer->StopMeasurement(start);
+    ASSERT_TRUE(writer->FinalizeMeasurement());
+
+    auto task = MdfFactory::CreateTask(MdfTaskType::MdfConvertToCsvTask);
+    ASSERT_TRUE(task);
+    task->SourceFile(mdf_file.string());
+    task->DestinationFile((dest_dir / (stem + ".csv")).string());
+    task->OverwriteFile(true);
+    task->Run();
+    EXPECT_TRUE(task->Result());
+  };
+
+  // A file outside the destination folder that the export may not replace
+  const path outside_file = test_dir / "slash.csv";
+  std::ofstream(outside_file) << "keep";
+  ASSERT_NO_FATAL_FAILURE(export_csv("names", {"a/../../slash", "b"}));
+  EXPECT_TRUE(exists(dest_dir / "names_a_.._.._slash.csv"));
+  std::string text;
+  std::getline(std::ifstream(outside_file), text);
+  EXPECT_EQ(text, "keep");
+
+  // Names that are equal after the replacement get group numbers
+  ASSERT_NO_FATAL_FAILURE(export_csv("same", {"x/y", "x_y"}));
+  EXPECT_TRUE(exists(dest_dir / "same_CG_1.csv"));
+  EXPECT_TRUE(exists(dest_dir / "same_CG_2.csv"));
+}
 }  // namespace mdf::test

@@ -6,6 +6,7 @@
 #include "writer4samplequeue.h"
 
 #include <array>
+#include <limits>
 
 #include "mdf/mdflogstream.h"
 
@@ -190,7 +191,10 @@ void Writer4SampleQueue::CleanQueueCompressed(std::unique_lock<std::mutex>& lock
            : hl4->Type() == Hl4ZipType::TransposeAndDeflate)) {
     const auto record_size =
         cg_list[0]->NofDataBytes() + cg_list[0]->NofInvalidBytes();
-    transpose_size = record_size > 1 ? record_size : 0;
+    // A record size that does not fit the DZ parameter is not transposed
+    transpose_size = record_size > 1 &&
+        record_size <= std::numeric_limits<uint32_t>::max()
+        ? static_cast<uint32_t>(record_size) : 0;
   }
 
   lock.lock();

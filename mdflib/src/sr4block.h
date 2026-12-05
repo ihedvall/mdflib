@@ -80,8 +80,9 @@ void Sr4Block::GetChannelValueT(const IChannel &channel,
                                 uint64_t sample,
                                 uint64_t array_index,
                                 SrValue<T> &value) const {
-  const auto block_size = BlockSize();
-  if (data_list_.empty() || block_size == 0) {
+  const uint64_t block_size = BlockSize();
+  // A record that is larger than all data cannot be read.
+  if (block_size == 0 || block_size > data_list_.size()) {
     return;
   }
 
@@ -89,69 +90,53 @@ void Sr4Block::GetChannelValueT(const IChannel &channel,
   // buffer. It solves the RD vs RV/RI blocks data storage.
   std::vector<uint8_t> record_buffer(static_cast<size_t>(block_size), 0);
 
+  // Copies bytes from the data_list_ buffer to the record buffer. Nothing is
+  // copied if the range is outside the data_list_ buffer. The record buffer
+  // has room for the data bytes and the invalidation bytes.
+  const auto copy_to_record = [&](uint64_t index, uint64_t length,
+                                  uint64_t record_index) {
+    if (index <= data_list_.size() && length <= data_list_.size() - index) {
+      std::copy_n(data_list_.cbegin() + static_cast<std::ptrdiff_t>(index),
+                  static_cast<size_t>(length),
+                  record_buffer.begin() +
+                      static_cast<std::ptrdiff_t>(record_index));
+    }
+  };
+
   // Check if the data_list_ buffer is format as an RD block
   // or as RV/RI blocks. The main idea is to copy to the
   // temporary buffer, so it looks like an "RD" stored record.
   if (IsRdBlock()) {
-    if (const auto mean_index = static_cast<int>(sample * 3 * block_size);
-        static_cast<size_t>(mean_index + block_size) <= data_list_.size()) {
-      std::copy_n(data_list_.cbegin() + mean_index, block_size, record_buffer.begin() );
-    }
+    copy_to_record(sample * 3 * block_size, block_size, 0);
     value.MeanValid = channel.GetChannelValue(record_buffer, value.MeanValue, array_index);
 
-    if (const auto min_index = static_cast<int>((sample * 3 * block_size) + block_size);
-        static_cast<size_t>(min_index + block_size) <= data_list_.size()) {
-      std::copy_n(data_list_.cbegin() + min_index, block_size, record_buffer.begin() );
-    }
+    copy_to_record((sample * 3 * block_size) + block_size, block_size, 0);
     value.MinValid = channel.GetChannelValue(record_buffer, value.MinValue, array_index);
 
-    if (const auto max_index = static_cast<int>((sample * 3 * block_size) + (2 * block_size));
-        static_cast<size_t>(max_index + block_size) <= data_list_.size()) {
-      std::copy_n(data_list_.cbegin() + max_index, block_size, record_buffer.begin() );
-    }
+    copy_to_record((sample * 3 * block_size) + (2 * block_size), block_size, 0);
     value.MaxValid = channel.GetChannelValue(record_buffer, value.MaxValue, array_index);
   } else {
-    const auto block_data_size = BlockDataSize();
-    const auto block_invalid_size = BlockInvalidSize();
-    const auto invalid_index = NofSamples() * 3 * block_data_size;
+    const uint64_t block_data_size = BlockDataSize();
+    const uint64_t block_invalid_size = BlockInvalidSize();
+    const uint64_t invalid_index = NofSamples() * 3 * block_data_size;
 
-    if (const auto mean_data_index = static_cast<int>(sample * 3 * block_data_size);
-        static_cast<size_t>(mean_data_index + block_data_size) <= data_list_.size()) {
-      std::copy_n(data_list_.cbegin() + mean_data_index, block_data_size,
-                  record_buffer.begin() );
-    }
-    if (const auto mean_invalid_index = static_cast<int>(invalid_index + (sample * 3 * block_invalid_size));
-        static_cast<size_t>(mean_invalid_index + block_invalid_size) <= data_list_.size()) {
-      std::copy_n(data_list_.cbegin() + mean_invalid_index, block_invalid_size,
-                  record_buffer.begin() + static_cast<int>(block_data_size));
-    }
+    copy_to_record(sample * 3 * block_data_size, block_data_size, 0);
+    copy_to_record(invalid_index + (sample * 3 * block_invalid_size),
+                   block_invalid_size, block_data_size);
     value.MeanValid = channel.GetChannelValue(record_buffer, value.MeanValue, array_index);
 
-    if (const auto min_data_index = static_cast<int>((sample * 3 * block_data_size) + block_data_size);
-        static_cast<size_t>(min_data_index + block_data_size) <= data_list_.size()) {
-      std::copy_n(data_list_.cbegin() + min_data_index, block_data_size,
-                  record_buffer.begin() );
-    }
-    if (const auto min_invalid_index =
-        static_cast<int>(invalid_index + (sample * 3 * block_invalid_size) + block_invalid_size);
-        static_cast<size_t>(min_invalid_index + block_invalid_size) <= data_list_.size()) {
-      std::copy_n(data_list_.cbegin() + min_invalid_index, block_invalid_size,
-                  record_buffer.begin() + static_cast<int>(block_data_size) );
-    }
+    copy_to_record((sample * 3 * block_data_size) + block_data_size,
+                   block_data_size, 0);
+    copy_to_record(invalid_index + (sample * 3 * block_invalid_size) +
+                       block_invalid_size,
+                   block_invalid_size, block_data_size);
     value.MinValid = channel.GetChannelValue(record_buffer, value.MinValue, array_index);
 
-    if (const auto max_data_index =
-        static_cast<int>((sample * 3 * block_data_size) + (2 * block_data_size));
-        static_cast<size_t>(max_data_index + block_data_size) <= data_list_.size()) {
-      std::copy_n(data_list_.cbegin() + max_data_index, block_data_size,
-                  record_buffer.begin() );
-    }
-    if (const auto max_invalid_index =
-        static_cast<int>(invalid_index + (sample * 3 * block_invalid_size) + (2 * block_invalid_size));
-        static_cast<size_t>(max_invalid_index + block_invalid_size) <= data_list_.size()) {
-      std::copy_n(data_list_.cbegin() + max_invalid_index, block_invalid_size,
-                  record_buffer.begin() + static_cast<int>(block_data_size) );
-    }
+    copy_to_record((sample * 3 * block_data_size) + (2 * block_data_size),
+                   block_data_size, 0);
+    copy_to_record(invalid_index + (sample * 3 * block_invalid_size) +
+                       (2 * block_invalid_size),
+                   block_invalid_size, block_data_size);
     value.MaxValid = channel.GetChannelValue(record_buffer, value.MaxValue, array_index);
   }
 }

@@ -8,9 +8,12 @@
  *
  */
 #pragma once
+#include <cmath>
+#include <limits>
 #include <optional>
 #include <sstream>
 #include <string>
+#include <type_traits>
 #include <vector>
 #include <variant>
 
@@ -336,6 +339,8 @@ class IChannelConversion : public IBlock {
       double& eng_value) const; ///< Logarithmic conversion (MDF3).
   virtual bool ConvertExponential(double channel_value,
       double& eng_value) const; ///< Exponential conversion (MDF3).
+  virtual bool ConvertValueRangeToNumber(double channel_value,
+      double& eng_value) const; ///< Numeric default of a text range (MDF3).
 };
 
 template <typename T, typename V>
@@ -391,6 +396,20 @@ inline bool IChannelConversion::Convert(const T& channel_value,
     }
 
     case ConversionType::ValueRangeToText: {
+      if (ConvertValueRangeToNumber(static_cast<double>(channel_value),
+                                    value)) {
+        // An integer only takes a value inside its range
+        if constexpr (std::is_integral_v<V>) {
+          using Limits = std::numeric_limits<V>;
+          if (!(value >= static_cast<double>(Limits::lowest()) &&
+                value < std::ldexp(1.0, Limits::digits))) {
+            break;
+          }
+        }
+        eng_value = static_cast<V>(value);
+        valid = true;
+        break;
+      }
       std::string text;
       valid =
           ConvertValueRangeToText(static_cast<double>(channel_value), text);

@@ -4,6 +4,7 @@
  */
 
 #include <gtest/gtest.h>
+#include "cc3block.h"
 #include "mdfblock.h"
 #include "mdf/mdfreader.h"
 #include "mdf/idatagroup.h"
@@ -167,6 +168,61 @@ TEST(TestMdfBlock, TestEllipseComment) {
     const std::string desc_dg = data_group->Description();
     EXPECT_FALSE(IsEllipse(desc_dg)) << desc_dg;
   }
+}
+
+TEST(TestMdfBlock, Mdf3TextRangeLinearDefault) {
+  // MDF 3 text range table where the default text holds a
+  // linear conversion for all values outside the ranges.
+  const auto add = [](std::string& dest, const auto& value) {
+    dest.append(reinterpret_cast<const char*>(&value), sizeof(value));
+  };
+  const auto add_tx = [&add](std::string& dest, const std::string& text) {
+    dest.append("TX");
+    add(dest, static_cast<uint16_t>(4 + text.size() + 1));
+    dest.append(text);
+    dest.push_back('\0');
+  };
+  const std::string linear = R"({LINEAR_CONV "0.00390625*{X}-40"})";
+  constexpr uint16_t kCcSize = 4 + 2 + 2 * 8 + 20 + 2 + 2 + 2 * 20;
+  std::string bytes = "CC";
+  add(bytes, kCcSize);
+  add(bytes, static_cast<uint16_t>(0));  // Range valid
+  add(bytes, 0.0);
+  add(bytes, 0.0);
+  bytes.append(20, '\0');  // Unit
+  add(bytes, static_cast<uint16_t>(12));  // Text range table
+  add(bytes, static_cast<uint16_t>(2));
+  add(bytes, 0.0);  // Default, the range is not used
+  add(bytes, 0.0);
+  add(bytes, static_cast<uint32_t>(kCcSize));
+  add(bytes, 4095.0);
+  add(bytes, 4095.0);
+  add(bytes, static_cast<uint32_t>(kCcSize + 4 + linear.size() + 1));
+  add_tx(bytes, linear);
+  add_tx(bytes, "SNA");
+
+  const std::string filename = MakeTestFilePath("linear_default.bin");
+  {
+    std::ofstream file(filename, std::ios_base::binary);
+    file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+  }
+  std::filebuf buffer;
+  ASSERT_TRUE(buffer.open(filename, std::ios_base::in | std::ios_base::binary));
+  Cc3Block conversion;
+  conversion.Read(buffer);
+  conversion.ChannelDataType(0);  // Unsigned integer
+
+  double value = 0.0;
+  EXPECT_TRUE(conversion.Convert(1003U, value));
+  EXPECT_DOUBLE_EQ(value, -36.08203125);
+  uint64_t unsigned_value = 0;
+  EXPECT_FALSE(conversion.Convert(1003U, unsigned_value));  // Negative
+  std::string text;
+  EXPECT_TRUE(conversion.Convert(1003U, text));
+  EXPECT_NEAR(std::stod(text), -36.08203125, 1e-6);
+  EXPECT_TRUE(conversion.Convert(4095U, text));
+  EXPECT_EQ(text, "SNA");
+  EXPECT_FALSE(conversion.Convert(4095U, value));
 }
 
 

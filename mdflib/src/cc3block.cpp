@@ -5,11 +5,42 @@
 #include "cc3block.h"
 
 #include <limits>
+#include <locale>
+#include <sstream>
+#include <string_view>
 
 #include "mdf/mdfhelper.h"
 #include "tx3block.h"
 
 namespace {
+
+// The default text of a text range table may hold a linear conversion,
+// for example {LINEAR_CONV "0.4*{X}-204"}. Returns false if the text
+// is something else.
+bool ReadLinearDefault(const std::string& text, double& factor,
+                       double& offset) {
+  constexpr std::string_view kStart = "{LINEAR_CONV \"";
+  constexpr std::string_view kEnd = "\"}";
+  if (text.size() < kStart.size() + kEnd.size() ||
+      text.compare(0, kStart.size(), kStart) != 0 ||
+      text.compare(text.size() - kEnd.size(), kEnd.size(), kEnd) != 0) {
+    return false;
+  }
+  std::istringstream formula(text.substr(
+      kStart.size(), text.size() - kStart.size() - kEnd.size()));
+  formula.imbue(std::locale::classic());
+  std::string x;
+  if (!(formula >> factor) || !std::getline(formula, x, '}') ||
+      formula.eof() || x != "*{X") {
+    return false;
+  }
+  offset = 0.0;
+  const auto sign = formula.peek();
+  if (sign == std::char_traits<char>::eof()) {
+    return true;
+  }
+  return (sign == '+' || sign == '-') && (formula >> offset) && formula.eof();
+}
 
 std::string MakeConversionTypeString(uint16_t type) {
   switch (type) {
@@ -271,6 +302,9 @@ uint64_t Cc3Block::Read(std::streambuf& buffer) {
       conv.text = temp.Text();
     }
   }
+  linear_default_ = !text_range_conversion_list_.empty() &&
+                    ReadLinearDefault(text_range_conversion_list_[0].text,
+                                      linear_factor_, linear_offset_);
   return bytes;
 }
 
@@ -376,6 +410,9 @@ void Cc3Block::CopyFrom(const IChannelConversion &source) {
   max_ = source_cc->max_;
   unit_ = source_cc->unit_;
   conversion_type_ = source_cc->conversion_type_;
+  linear_default_ = source_cc->linear_default_;
+  linear_factor_ = source_cc->linear_factor_;
+  linear_offset_ = source_cc->linear_offset_;
 }
 
 bool Cc3Block::ConvertValueToText(double channel_value,
@@ -389,28 +426,47 @@ bool Cc3Block::ConvertValueToText(double channel_value,
   return false;
 }
 
-bool Cc3Block::ConvertValueRangeToText(double channel_value,
-                                       std::string &eng_value) const {
-  if (text_range_conversion_list_.empty()) {
-    return false;
-  }
+const TextRangeConversion *Cc3Block::FindRange(double channel_value) const {
   for (size_t index = 1; index < text_range_conversion_list_.size(); ++index) {
     const auto &range = text_range_conversion_list_[index];
     const double key_min = range.lower;
     const double key_max = range.upper;
     if (IsChannelInteger() && channel_value >= key_min &&
         channel_value <= key_max) {
-      eng_value = range.text;
-      return true;
+      return &range;
     }
 
     if (IsChannelFloat() && channel_value >= key_min &&
         channel_value < key_max) {
-      eng_value = range.text;
-      return true;
+      return &range;
     }
   }
-  eng_value = text_range_conversion_list_[0].text;
+  return nullptr;
+}
+
+bool Cc3Block::ConvertValueRangeToText(double channel_value,
+                                       std::string &eng_value) const {
+  if (text_range_conversion_list_.empty()) {
+    return false;
+  }
+  const auto *range = FindRange(channel_value);
+  if (range != nullptr) {
+    eng_value = range->text;
+  } else if (linear_default_) {
+    eng_value = MdfHelper::FormatDouble(
+        linear_factor_ * channel_value + linear_offset_, 6);
+  } else {
+    eng_value = text_range_conversion_list_[0].text;
+  }
+  return true;
+}
+
+bool Cc3Block::ConvertValueRangeToNumber(double channel_value,
+                                         double &eng_value) const {
+  if (!linear_default_ || FindRange(channel_value) != nullptr) {
+    return false;
+  }
+  eng_value = linear_factor_ * channel_value + linear_offset_;
   return true;
 }
 

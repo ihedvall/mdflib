@@ -215,6 +215,14 @@ class IChannelObserver : public ISampleObserver {
     return valid_list_;
   }
 
+ protected:
+  /** \brief Returns all values of a number channel, false if not supported.
+   *
+   * Declared last, so the existing virtual functions keep their places.
+   */
+  virtual bool GetFloatSamples(std::vector<double>& values) const {
+    return false;
+  }
 };
 
 template <typename V>
@@ -295,6 +303,14 @@ template <typename V>
 std::vector<bool> IChannelObserver::GetChannelSamples(
     std::vector<V>& values) const {
   const uint64_t nof_samples = NofSamples();
+  if constexpr (std::is_same_v<V, double>) {
+    // One call for all samples instead of a virtual call for each sample
+    if (GetFloatSamples(values)) {
+      std::vector<bool> valid_array(valid_list_);
+      valid_array.resize(nof_samples, false);
+      return valid_array;
+    }
+  }
   std::vector<bool> valid_array(nof_samples, false);
   values.resize(nof_samples, {});
   uint64_t sample = 0;
@@ -406,6 +422,25 @@ bool IChannelObserver::GetEngValue(uint64_t sample,
 template <typename V>
 std::vector<bool> IChannelObserver::GetEngSamples(
     std::vector<V>& values) const {
+  if constexpr (std::is_same_v<V, double>) {
+    const auto* conversion = channel_.ChannelConversion();
+    if (conversion == nullptr) {
+      return GetChannelSamples(values);
+    }
+    // Only number channels are converted, see GetEngValue()
+    if (channel_.DataType() <= ChannelDataType::FloatBe &&
+        GetFloatSamples(values)) {
+      std::vector<bool> valid_array(valid_list_);
+      valid_array.resize(values.size(), false);
+      for (size_t sample = 0; sample < values.size(); ++sample) {
+        const double value = values[sample];
+        values[sample] = 0.0;
+        valid_array[sample] = valid_array[sample] &&
+                              conversion->Convert(value, values[sample]);
+      }
+      return valid_array;
+    }
+  }
   const uint64_t nof_samples = NofSamples();
   std::vector<bool> valid_array(nof_samples, false);
   values.resize(nof_samples, {});

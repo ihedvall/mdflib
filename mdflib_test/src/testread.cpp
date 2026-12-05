@@ -1325,4 +1325,68 @@ TEST_F(TestRead, TestPartial) {
   std::cout << "Tested " << read_count << " files." << std::endl;
 }
 
+TEST_F(TestRead, VlsdOffsetBeforeData) {
+  // A VLSD offset of 0xFFFFFFFFFFFFFFFC wrapped index + 4 to 0 and passed
+  // the check index + 4 > size. Here without an SD block.
+  const path mdf_file = temp_directory_path() / "vlsd_offset_before_data.mf4";
+  std::error_code err;
+  std::filesystem::remove(mdf_file, err);
+  uint32_t offset_byte = 0;
+  {
+    auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf4Basic);
+    ASSERT_TRUE(writer && writer->Init(mdf_file.string()));
+    auto* group = writer->Header()->CreateDataGroup()->CreateChannelGroup();
+    auto* master = group->CreateChannel("Time");
+    master->Type(ChannelType::Master);
+    master->DataType(ChannelDataType::FloatLe);
+    master->DataBytes(8);
+    auto* text = group->CreateChannel("Text");
+    text->Type(ChannelType::VariableLength);
+    text->DataType(ChannelDataType::StringUTF8);
+    text->DataBytes(8);
+    writer->CompressData(false);
+    writer->PreTrigTime(0);
+    ASSERT_TRUE(writer->InitMeasurement());
+    offset_byte = text->ByteOffset();
+    const uint64_t time = MdfHelper::NowNs();
+    writer->StartMeasurement(time);
+    text->SetChannelValue(std::string("text"));
+    writer->SaveSample(*group, time);
+    writer->StopMeasurement(time);
+    ASSERT_TRUE(writer->FinalizeMeasurement());
+  }
+  {
+    std::fstream file(mdf_file,
+                      std::ios::in | std::ios::out | std::ios::binary);
+    const std::string bytes((std::istreambuf_iterator<char>(file)), {});
+    const auto dt = bytes.find("##DT");  // The record follows a 24 byte header
+    ASSERT_NE(dt, std::string::npos);
+    const uint64_t offset = 0xFFFFFFFFFFFFFFFC;
+    file.seekp(static_cast<std::streamoff>(dt + 24 + offset_byte));
+    file.write(reinterpret_cast<const char*>(&offset), sizeof(offset));
+    // Removes cn_data (link 5) of the VLSD CN block (cn_type 1)
+    for (auto cn = bytes.find("##CN"); cn != std::string::npos;
+         cn = bytes.find("##CN", cn + 4)) {
+      uint64_t links = 0;
+      std::memcpy(&links, bytes.data() + cn + 16, sizeof(links));
+      if (bytes[cn + 24 + (8 * links)] == 1) {
+        const uint64_t no_link = 0;
+        file.seekp(static_cast<std::streamoff>(cn + 24 + (8 * 5)));
+        file.write(reinterpret_cast<const char*>(&no_link), sizeof(no_link));
+      }
+    }
+  }
+  MdfReader reader(mdf_file.string());
+  ASSERT_TRUE(reader.ReadEverythingButData());
+  auto* data_group = reader.GetDataGroup(0);
+  ASSERT_TRUE(data_group != nullptr);
+  auto* group = data_group->ChannelGroups()[0];
+  auto observer = CreateChannelObserver(*data_group, *group,
+                                        *group->GetChannel("Text"));
+  ASSERT_TRUE(reader.ReadData(*data_group));
+  std::string value;
+  EXPECT_FALSE(observer->GetEngValue(0, value));
+  EXPECT_TRUE(value.empty());
+}
+
 }  // namespace mdf::test

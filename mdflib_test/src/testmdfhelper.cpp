@@ -215,6 +215,11 @@ TEST(MdfHelperTest, Utf8ToUtf16) {
   EXPECT_EQ(utf16_text, ref_utf16);
 }
 
+TEST(MdfHelperTest, Utf8ToUtf16OutsideBmp) {
+  EXPECT_EQ(MdfHelper::Utf8ToUtf16("\xF0\xA0\xAE\xB7\xE7\x94\xB0"),
+            L"\U00020BB7\u7530");
+}
+
 TEST(MdfHelperTest, ComputerUseLittleEndian) {
   EXPECT_TRUE(MdfHelper::ComputerUseLittleEndian());
 }

@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "mdf/mdfhelper.h"
+#include "md4block.h"
 #include "platform.h"
 
 namespace mdf::detail {
@@ -85,7 +86,9 @@ uint64_t Tx4Block::Write(std::streambuf& buffer) {
   if (update) {
     return block_size_;
   }
-  const bool is_xml = !text_.empty() && text_[0] == '<';
+  // Only an MD block holds XML. Names and texts such as "<1%" stay TX blocks.
+  const bool is_xml = !text_.empty() && text_[0] == '<' &&
+                      dynamic_cast<const Md4Block*>(this) != nullptr;
   block_type_ = is_xml ? "##MD" : "##TX";
   block_size_ = static_cast<uint16_t>(24 + text_.size() + 1);
   link_list_.clear();

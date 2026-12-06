@@ -4,6 +4,7 @@
  */
 
 #include "mdf/ichannelarray.h"
+#include <algorithm>
 #include <sstream>
 namespace mdf {
 
@@ -63,13 +64,23 @@ std::vector<CaTripleReference>& IChannelArray::AxisList() {
 }
 
 bool IChannelArray::HasReferenceToOtherBlock() const {
-   return !data_links_.empty() ||
-      !dynamic_size_list_.empty() ||
-      !input_quantity_list_.empty() ||
+  // The flags size the lists, only non-null entries refer to other blocks
+  const auto is_ref = [] (const CaTripleReference& ref) {
+    return !ref.IsEmpty();
+  };
+  const auto is_cc = [] (const IChannelConversion* cc) {
+    return cc != nullptr;
+  };
+  return !data_links_.empty() ||
+      std::any_of(dynamic_size_list_.cbegin(), dynamic_size_list_.cend(),
+                  is_ref) ||
+      std::any_of(input_quantity_list_.cbegin(), input_quantity_list_.cend(),
+                  is_ref) ||
       !output_quantity_.IsEmpty() ||
       !comparison_quantity_.IsEmpty() ||
-      !axis_conversion_list_.empty() ||
-      !axis_list_.empty();
+      std::any_of(axis_conversion_list_.cbegin(), axis_conversion_list_.cend(),
+                  is_cc) ||
+      std::any_of(axis_list_.cbegin(), axis_list_.cend(), is_ref);
 }
 
 void IChannelArray::CopyFrom(const IChannelArray& source) {

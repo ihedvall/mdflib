@@ -207,6 +207,58 @@ TEST_F(TestMdfTask, TestValidatingTask) {
 
 }
 
+TEST_F(TestMdfTask, TestTempFileKeepsSource) {
+  // Source file directly in the temp directory
+  const path temp_dir = temp_directory_path();
+  path source_file(temp_dir);
+  source_file.append("temp_file_" + std::to_string(MdfHelper::NowNs()) +
+                     ".mf4");
+  {
+    auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf4Basic);
+    ASSERT_TRUE(writer->Init(source_file.string()));
+    auto* group = writer->Header()->CreateDataGroup()->CreateChannelGroup();
+    auto* master = group->CreateChannel("Time");
+    master->Type(ChannelType::Master);
+    master->Sync(ChannelSyncType::Time);
+    master->DataType(ChannelDataType::FloatLe);
+    master->DataBytes(8);
+    ASSERT_TRUE(writer->InitMeasurement());
+    const uint64_t start = MdfHelper::NowNs();
+    writer->StartMeasurement(start);
+    writer->SaveSample(*group, start);
+    writer->StopMeasurement(start);
+    ASSERT_TRUE(writer->FinalizeMeasurement());
+  }
+
+  // The destination file has the same name as the source file
+  {
+    auto task = MdfFactory::CreateTask(MdfTaskType::MdfSortingTask);
+    ASSERT_TRUE(task);
+    task->SourceFile(source_file.string());
+    path dest_file(kTestDir);
+    dest_file.append(source_file.filename().string());
+    task->DestinationFile(dest_file.string());
+    task->Run();
+    EXPECT_TRUE(task->Result());
+    EXPECT_TRUE(exists(dest_file));
+  }
+  EXPECT_TRUE(exists(source_file));
+
+  // A path to the source file relative to the temp directory
+  {
+    auto task = MdfFactory::CreateTask(MdfTaskType::MdfValidatingTask);
+    ASSERT_TRUE(task);
+    task->SourceFile(source_file.filename().string());
+    const path current_dir = current_path();
+    current_path(temp_dir);
+    task->Run();
+    current_path(current_dir);
+    EXPECT_TRUE(task->Result());
+  }
+  EXPECT_TRUE(exists(source_file));
+  remove(source_file);
+}
+
 TEST_F(TestMdfTask, TestSampleRecordObserver) {
   if (kSkipTest) {
     GTEST_SKIP();

@@ -285,7 +285,7 @@ uint64_t Cc3Block::Write(std::streambuf& buffer) {
   for (auto &range : text_range_conversion_list_) {
     uint32_t link = 0;
     if (!range.text.empty()) {
-      Tx3Block temp;
+      Tx3Block temp(range.text);
       temp.Init(*this);
       temp.Write(buffer);
       link = static_cast<uint32_t>(temp.FilePosition());
@@ -330,7 +330,7 @@ uint64_t Cc3Block::Write(std::streambuf& buffer) {
     case 10:  // Text formula
       nof_values_ = static_cast<uint16_t>(formula_.size());
       bytes += WriteNumber(buffer, nof_values_);
-      WriteStr(buffer, formula_, formula_.size());
+      bytes += WriteStr(buffer, formula_, formula_.size());
       break;
 
     case 11:  // Text Table

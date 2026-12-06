@@ -3549,6 +3549,86 @@ TEST_F(TestWrite, Mdf4ValueToTextAsNumber) {
   EXPECT_EQ(text, "On");
 }
 
+TEST_F(TestWrite, Mdf4EngSamplesAsDouble) {
+  if (kSkipTest) {
+    GTEST_SKIP();
+  }
+  path mdf_file(kTestDir);
+  mdf_file.append("eng_samples_double.mf4");
+  remove(mdf_file);  // The writer appends to an existing file
+  {
+    auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf4Basic);
+    ASSERT_TRUE(writer->Init(mdf_file.string()));
+    auto* group =
+        writer->Header()->CreateDataGroup()->CreateChannelGroup("Group");
+    auto* plain = group->CreateChannel("Plain");
+    plain->DataType(ChannelDataType::FloatLe);
+    plain->DataBytes(4);
+    auto* linear = group->CreateChannel("Linear");
+    linear->DataType(ChannelDataType::SignedIntegerBe);
+    linear->DataBytes(2);
+    linear->Flags(CnFlag::InvalidValid);
+    auto* conv = linear->CreateChannelConversion();
+    conv->Type(ConversionType::Linear);
+    conv->Parameter(0, 1.0);
+    conv->Parameter(1, 0.5);
+    auto* text = group->CreateChannel("Text");
+    text->DataType(ChannelDataType::UnsignedIntegerLe);
+    text->DataBytes(1);
+    auto* to_text = text->CreateChannelConversion();
+    to_text->Type(ConversionType::ValueToText);
+    to_text->Parameter(0, 1.0);
+    to_text->Reference(0, "42");
+    to_text->Reference(1, "Off");  // Default
+    writer->InitMeasurement();
+    const auto start = TimeStampToNs();
+    writer->StartMeasurement(start);
+    for (int sample = 0; sample < 4; ++sample) {
+      plain->SetChannelValue(sample + 0.25);
+      linear->SetChannelValue(-sample, sample != 2);
+      text->SetChannelValue(sample % 2);
+      writer->SaveSample(*group, start);
+    }
+    writer->StopMeasurement(start);
+    writer->FinalizeMeasurement();
+  }
+
+  MdfReader reader(mdf_file.string());
+  ASSERT_TRUE(reader.ReadEverythingButData());
+  auto* data_group = reader.GetFile()->Header()->LastDataGroup();
+  ChannelObserverList observer_list;
+  CreateChannelObserverForDataGroup(*data_group, observer_list);
+  ASSERT_TRUE(reader.ReadData(*data_group));
+  ASSERT_EQ(observer_list.size(), 3);
+
+  // All samples at once give the same as one sample at a time
+  for (const auto& observer : observer_list) {
+    std::vector<double> eng_values(7, 9.0);  // Old content is replaced
+    std::vector<double> channel_values(2, 9.0);
+    const auto eng_valid = observer->GetEngSamples(eng_values);
+    const auto channel_valid = observer->GetChannelSamples(channel_values);
+    ASSERT_EQ(eng_values.size(), 4);
+    ASSERT_EQ(channel_values.size(), 4);
+    ASSERT_EQ(eng_valid.size(), 4);
+    ASSERT_EQ(channel_valid.size(), 4);
+    for (uint64_t sample = 0; sample < 4; ++sample) {
+      double value = -1.0;
+      EXPECT_EQ(eng_valid[sample], observer->GetEngValue(sample, value));
+      EXPECT_EQ(eng_values[sample], value);
+      EXPECT_EQ(channel_valid[sample],
+                observer->GetChannelValue(sample, value));
+      EXPECT_EQ(channel_values[sample], value);
+    }
+  }
+  std::vector<double> values;
+  EXPECT_EQ(observer_list[1]->GetEngSamples(values),
+            (std::vector<bool>{true, true, false, true}));
+  EXPECT_EQ(values, (std::vector<double>{1.0, 0.5, 0.0, -0.5}));
+  EXPECT_EQ(observer_list[2]->GetEngSamples(values),
+            (std::vector<bool>{false, true, false, true}));
+  EXPECT_EQ(values, (std::vector<double>{0.0, 42.0, 0.0, 42.0}));
+}
+
 TEST_F(TestWrite, TestStreamInterface) {
   if (kSkipTest) {
     GTEST_SKIP();

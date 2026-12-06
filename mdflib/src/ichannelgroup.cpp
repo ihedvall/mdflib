@@ -82,11 +82,15 @@ IChannel *IChannelGroup::GetMasterChannel() const {
 }
 
 IChannel *IChannelGroup::GetMasterTimeChannel() const {
-  if (IChannel* master = GetMasterChannel();
-    master != nullptr && master->Sync() == ChannelSyncType::Time) {
-    return master;
-  }
-  return nullptr;
+  // A group can have several masters (e.g. distance and time) in any order
+  auto cn_list = Channels();
+  auto itr = std::find_if(cn_list.begin(), cn_list.end(),
+                  [] (const auto* channel) -> bool {
+                    return (channel != nullptr &&
+                      (channel->Type() == ChannelType::Master || channel->Type() == ChannelType::VirtualMaster) &&
+                      channel->Sync() == ChannelSyncType::Time);
+              });
+  return itr != cn_list.end() ? *itr : nullptr;
 }
 
 void IChannelGroup::SetCgComment(const CgComment &cg_comment) {

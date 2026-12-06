@@ -457,6 +457,63 @@ TEST_F(TestMdfTask, TestIntegerMasterTicks) {
   }
 }
 
+TEST_F(TestMdfTask, TestTimeAfterOtherMaster) {
+  path source_file(kTestDir);
+  source_file.append("time_after_other_master.mf4");
+  {
+    auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf4Basic);
+    ASSERT_TRUE(writer->Init(source_file.string()));
+    auto* group = writer->Header()->CreateDataGroup()->CreateChannelGroup(
+        "Group");
+    auto* distance = group->CreateChannel("Distance");
+    distance->Type(ChannelType::Master);
+    distance->Sync(ChannelSyncType::Distance);
+    distance->DataType(ChannelDataType::FloatLe);
+    distance->DataBytes(8);
+    auto* master = group->CreateChannel("Time");
+    master->Type(ChannelType::Master);
+    master->Sync(ChannelSyncType::Time);
+    master->DataType(ChannelDataType::FloatLe);
+    master->DataBytes(8);
+    ASSERT_TRUE(writer->InitMeasurement());
+    const uint64_t start = MdfHelper::NowNs();
+    writer->StartMeasurement(start);
+    writer->SaveSample(*group, start);
+    writer->SaveSample(*group, start + 1'000'000'000);
+    writer->StopMeasurement(start + 1'000'000'000);
+    ASSERT_TRUE(writer->FinalizeMeasurement());
+  }
+
+  for (const auto type : {MdfTaskType::MdfSortingTask,
+                          MdfTaskType::MdfCuttingTask}) {
+    auto task = MdfFactory::CreateTask(type);
+    ASSERT_TRUE(task);
+    task->SourceFile(source_file.string());
+    path dest_file(kTestDir);
+    dest_file.append(type == MdfTaskType::MdfCuttingTask
+                         ? "time_after_other_master_cut.mf4"
+                         : "time_after_other_master_sort.mf4");
+    task->DestinationFile(dest_file.string());
+    task->Run();
+    ASSERT_TRUE(task->Result());
+
+    MdfReader reader(dest_file.string());
+    ASSERT_TRUE(reader.ReadEverythingButData());
+    auto* data_group = reader.GetFile()->Header()->LastDataGroup();
+    ASSERT_TRUE(data_group != nullptr);
+    const auto* group = data_group->GetChannelGroup("Group");
+    ASSERT_TRUE(group != nullptr);
+    const auto* time_channel = group->GetChannel("Time");
+    ASSERT_NE(time_channel, nullptr);
+    auto observer = CreateChannelObserver(*data_group, *group, *time_channel);
+    ASSERT_TRUE(reader.ReadData(*data_group));
+    ASSERT_EQ(observer->NofSamples(), 2U);
+    double time = -1.0;
+    EXPECT_TRUE(observer->GetEngValue(1, time));
+    EXPECT_DOUBLE_EQ(time, 1.0);
+  }
+}
+
 TEST_F(TestMdfTask, TestSortingTask) {
   if (kSkipTest) {
     GTEST_SKIP();

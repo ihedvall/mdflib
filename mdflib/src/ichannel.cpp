@@ -1012,10 +1012,16 @@ void IChannel::SetTimestamp(double timestamp,
   } else if (conversion != nullptr && conversion->Type() != ConversionType::NoConversion) {
     return;
   }
+  // The byte offset and the bit count may come from a source file (sorting
+  // and cut task), so only a value that fits in the record is written.
+  const size_t bytes = BitCount() / 8;
+  if (bytes == 0 || bytes > 8 ||
+      static_cast<uint64_t>(ByteOffset()) + bytes > record_buffer.size()) {
+    return;
+  }
   // The division can put a whole tick just below the integer, and the casts
   // below truncate. Only such rounding errors snap to the whole tick.
-  const size_t bytes = BitCount() / 8;
-  if (DataType() <= ChannelDataType::SignedIntegerBe && bytes > 0 && bytes <= 8) {
+  if (DataType() <= ChannelDataType::SignedIntegerBe) {
     const double tick = std::round(timestamp);
     // Far from zero the quotient itself is coarse, so the window stays small.
     const double tolerance =

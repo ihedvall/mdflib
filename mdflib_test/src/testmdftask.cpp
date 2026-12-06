@@ -5,6 +5,8 @@
 
 #include "testmdftask.h"
 
+#include <algorithm>
+#include <cstdlib>
 #include <string>
 #include <string_view>
 #include <map>
@@ -755,6 +757,110 @@ TEST_F(TestMdfTask, TestCsvPrecision) {
   EXPECT_EQ(std::stod(fields[1]), 1.25e-7) << row;
   EXPECT_EQ(std::stod(fields[2]), 12.3456789) << row;
   EXPECT_EQ(fields[3], "1.8137907") << row;
+}
+
+TEST_F(TestMdfTask, TestChannelOutsideRecord) {
+  // The tasks write the time and the VLSD index into a copy of the source
+  // record, at the byte offset of the source channel.
+  const std::vector<uint32_t> expected = {1, 2, 3};
+  // Writes a source file and sets the byte offset of one channel
+  const auto make_source = [&](const path& file, bool text,
+                               const std::string& name, uint32_t offset) {
+    std::error_code err;
+    std::filesystem::remove(file, err);  // A writer appends to a file
+    {
+      auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf4Basic);
+      ASSERT_TRUE(writer && writer->Init(file.string()));
+      auto* group = writer->Header()->CreateDataGroup()->CreateChannelGroup(
+          "Group");
+      auto* master = group->CreateChannel("Time");
+      master->Type(ChannelType::Master);
+      master->DataType(ChannelDataType::UnsignedIntegerLe);
+      master->DataBytes(8);
+      auto* value = group->CreateChannel("Value");
+      value->DataType(ChannelDataType::UnsignedIntegerLe);
+      value->DataBytes(4);
+      IChannel* sd = nullptr;
+      if (text) {
+        sd = group->CreateChannel("Text");
+        sd->Type(ChannelType::VariableLength);
+        sd->DataType(ChannelDataType::StringUTF8);
+        sd->DataBytes(8);
+      }
+      ASSERT_TRUE(writer->InitMeasurement());
+      const uint64_t start = MdfHelper::NowNs();
+      writer->StartMeasurement(start);
+      for (size_t sample = 0; sample < expected.size(); ++sample) {
+        value->SetChannelValue(expected[sample]);
+        if (sd != nullptr) {
+          sd->SetChannelValue(std::string("text"));
+        }
+        writer->SaveSample(*group, start + sample * 1'000'000);
+      }
+      writer->StopMeasurement(start + expected.size() * 1'000'000);
+      ASSERT_TRUE(writer->FinalizeMeasurement());
+    }
+    int64_t position = 0;
+    {
+      MdfReader reader(file.string());
+      ASSERT_TRUE(reader.ReadEverythingButData());
+      position = reader.GetDataGroup(0)->ChannelGroups()[0]
+                     ->GetChannel(name)->Index();
+    }
+    // cn_byte_offset follows the links and 4 bytes of the CN block
+    std::fstream mdf_file(file, std::ios::in | std::ios::out |
+                                std::ios::binary);
+    uint64_t links = 0;
+    mdf_file.seekg(position + 16);
+    mdf_file.read(reinterpret_cast<char*>(&links), sizeof(links));
+    mdf_file.seekp(position + 24 + static_cast<int64_t>(8 * links) + 4);
+    mdf_file.write(reinterpret_cast<const char*>(&offset), sizeof(offset));
+    ASSERT_TRUE(mdf_file.good());
+  };
+
+  // Runs the task and returns the values of the copy
+  const auto run_task = [](MdfTaskType type, const path& source) {
+    const path dest = source.parent_path() /
+                      ("task_" + source.filename().string());
+    std::vector<uint32_t> value_list;
+    auto task = MdfFactory::CreateTask(type);
+    task->SourceFile(source.string());
+    task->DestinationFile(dest.string());
+    task->OverwriteFile(true);  // Both tasks write the same copy
+    task->Run();
+    MdfReader reader(dest.string());
+    if (!task->Result() || !reader.ReadEverythingButData()) {
+      return value_list;
+    }
+    auto* data_group = reader.GetFile()->Header()->LastDataGroup();
+    const auto* group = data_group->GetChannelGroup("Group");
+    auto observer = CreateChannelObserver(*data_group, *group,
+                                          *group->GetChannel("Value"));
+    reader.ReadData(*data_group);
+    for (uint64_t sample = 0; sample < observer->NofSamples(); ++sample) {
+      uint32_t channel_value = 0;
+      observer->GetChannelValue(sample, channel_value);
+      value_list.push_back(channel_value);
+    }
+    // The time of the source cannot be read, so the order may change
+    std::sort(value_list.begin(), value_list.end());
+    return value_list;
+  };
+
+  const path time_file = path(kTestDir) / "outside_record_time.mf4";
+  const path vlsd_file = path(kTestDir) / "outside_record_vlsd.mf4";
+  for (const auto type : {MdfTaskType::MdfSortingTask,
+                          MdfTaskType::MdfCuttingTask}) {
+    // Time in the bytes 8 to 15 of a 12 byte record overwrote the value and
+    // 4 bytes after the record
+    ASSERT_NO_FATAL_FAILURE(make_source(time_file, false, "Time", 8));
+    EXPECT_EQ(run_task(type, time_file), expected);
+    // A VLSD index at 0xFFFFFFF8 passed the 32-bit check index + 8 <= size
+    // and ended the process, so the task runs in a child process
+    ASSERT_NO_FATAL_FAILURE(make_source(vlsd_file, true, "Text", 0xFFFFFFF8));
+    EXPECT_EXIT(std::exit(run_task(type, vlsd_file) == expected ? 0 : 1),
+                testing::ExitedWithCode(0), "");
+  }
 }
 
 TEST_F(TestMdfTask, TestCsvQuotes) {

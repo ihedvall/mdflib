@@ -4,11 +4,13 @@
  */
 #include <filesystem>
 #include <chrono>
+#include <fstream>
 #include <string>
 #include <iostream>
 #include <thread>
 
 #include "testwrite3.h"
+#include "cc3block.h"
 #include "mdf/mdflogstream.h"
 #include "mdf/mdfhelper.h"
 #include "mdf/idatagroup.h"
@@ -388,5 +390,115 @@ TEST_F(TestWrite3, Mdf3LinearConversion) {
   EXPECT_DOUBLE_EQ(value, 60.0);
   EXPECT_TRUE(observer->GetEngValue(1, value));
   EXPECT_DOUBLE_EQ(value, 85.0);
+}
+
+TEST_F(TestWrite3, Mdf3TextConversionsKeepTheirText) {
+  if (kSkipTest) {
+    GTEST_SKIP();
+  }
+  // A text range table as read from an MDF 3 file. The first entry is the
+  // default text.
+  const auto add = [](std::string& dest, const auto& value) {
+    dest.append(reinterpret_cast<const char*>(&value), sizeof(value));
+  };
+  const std::vector<std::string> texts = {"Unknown", "Low", "High"};
+  constexpr uint16_t kCcSize = 4 + 2 + 2 * 8 + 20 + 2 + 2 + 3 * 20;
+  std::string bytes = "CC";
+  add(bytes, kCcSize);
+  add(bytes, static_cast<uint16_t>(0));
+  add(bytes, 0.0);
+  add(bytes, 0.0);
+  bytes.append(20, '\0');
+  add(bytes, static_cast<uint16_t>(12));
+  add(bytes, static_cast<uint16_t>(texts.size()));
+  const std::vector<std::pair<double, double>> ranges = {
+      {0.0, 0.0}, {0.0, 10.0}, {10.0, 20.0}};
+  auto tx_position = static_cast<uint32_t>(kCcSize);
+  for (size_t index = 0; index < texts.size(); ++index) {
+    add(bytes, ranges[index].first);
+    add(bytes, ranges[index].second);
+    add(bytes, tx_position);
+    tx_position += static_cast<uint32_t>(4 + texts[index].size() + 1);
+  }
+  for (const auto& text : texts) {
+    bytes.append("TX");
+    add(bytes, static_cast<uint16_t>(4 + text.size() + 1));
+    bytes.append(text);
+    bytes.push_back('\0');
+  }
+  path source_file(kTestDir);
+  source_file.append("text_range_source.bin");
+  {
+    std::ofstream file(source_file, std::ios_base::binary);
+    file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+  }
+  detail::Cc3Block source;
+  {
+    std::filebuf buffer;
+    ASSERT_TRUE(buffer.open(source_file.string(),
+                            std::ios_base::in | std::ios_base::binary));
+    source.Read(buffer);
+  }
+
+  path test_file(kTestDir);
+  test_file.append("text_conversions.dat");
+  auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf3Basic);
+  ASSERT_TRUE(writer->Init(test_file.string()));
+  auto* cg3 = MdfWriter::CreateChannelGroup(writer->CreateDataGroup());
+  ASSERT_TRUE(cg3 != nullptr);
+  auto* master = MdfWriter::CreateChannel(cg3);
+  master->Name("Time");
+  master->Type(ChannelType::Master);
+  master->DataType(ChannelDataType::FloatLe);
+  master->DataBytes(8);
+  auto* gear = MdfWriter::CreateChannel(cg3);
+  gear->Name("Gear");
+  gear->DataType(ChannelDataType::UnsignedIntegerLe);
+  gear->DataBytes(2);
+  gear->CreateChannelConversion()->CopyFrom(source);
+  auto* speed = MdfWriter::CreateChannel(cg3);
+  speed->Name("Speed");
+  speed->DataType(ChannelDataType::UnsignedIntegerLe);
+  speed->DataBytes(2);
+  auto* formula = speed->CreateChannelConversion();
+  formula->Type(ConversionType::Algebraic);
+  formula->Formula("X1/10");
+
+  ASSERT_TRUE(writer->InitMeasurement());
+  const uint64_t start = MdfHelper::NowNs();
+  writer->StartMeasurement(start);
+  for (const uint64_t raw : {5, 15, 25}) {
+    gear->SetChannelValue(raw);
+    speed->SetChannelValue(raw);
+    writer->SaveSample(*cg3, start);
+  }
+  writer->StopMeasurement(start);
+  writer->FinalizeMeasurement();
+
+  MdfReader reader(test_file.string());
+  ASSERT_TRUE(reader.ReadEverythingButData());
+  auto* dg = reader.GetFile()->Header()->LastDataGroup();
+  ASSERT_TRUE(dg != nullptr);
+  auto gear_observer = CreateChannelObserver(*dg, "Gear");
+  auto speed_observer = CreateChannelObserver(*dg, "Speed");
+  ASSERT_TRUE(gear_observer && speed_observer);
+  ASSERT_TRUE(reader.ReadData(*dg));
+  std::string text;
+  EXPECT_TRUE(gear_observer->GetEngValue(0, text));
+  EXPECT_EQ(text, "Low");
+  EXPECT_TRUE(gear_observer->GetEngValue(1, text));
+  EXPECT_EQ(text, "High");
+  EXPECT_TRUE(gear_observer->GetEngValue(2, text));
+  EXPECT_EQ(text, "Unknown");
+
+  // The block size of the formula CC block includes the formula.
+  const auto* speed_cc = speed_observer->Channel().ChannelConversion();
+  ASSERT_TRUE(speed_cc != nullptr);
+  EXPECT_EQ(speed_cc->Formula(), "X1/10");
+  std::ifstream file(test_file, std::ios_base::binary);
+  file.seekg(speed_cc->Index() + 2);
+  uint16_t block_size = 0;
+  file.read(reinterpret_cast<char*>(&block_size), sizeof(block_size));
+  EXPECT_EQ(block_size, 46 + std::string("X1/10").size());
 }
 }  // namespace mdf

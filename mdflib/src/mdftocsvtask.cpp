@@ -16,6 +16,30 @@
 
 using namespace std::filesystem;
 
+namespace {
+
+// The group name comes from the MDF file. It may not add a folder to the CSV
+// file name. Replaces "/" and NUL, on Windows also "\", ":" and the other
+// control characters. Other characters, ".." included, stay as they are.
+std::string SafeFileName(const std::string& name) {
+  std::string safe = name;
+  for (char& input : safe) {
+#ifdef _WIN32
+    const auto value = static_cast<unsigned char>(input);
+    const bool replace = value < 0x20 || input == '/' || input == '\\' ||
+                         input == ':';
+#else
+    const bool replace = input == '\0' || input == '/';
+#endif
+    if (replace) {
+      input = '_';
+    }
+  }
+  return safe;
+}
+
+}  // namespace
+
 namespace mdf {
 void MdfToCsvTask::Run() {
   orig_dest_ = DestinationFile();
@@ -114,7 +138,8 @@ void MdfToCsvTask::CreateCsvList() {
       if (cg_group == nullptr) {
         continue;
       }
-      const std::string name = cg_group->Name();
+      // Names that differ only in replaced characters give the same CSV name
+      const std::string name = SafeFileName(cg_group->Name());
       if (name_count.find(name) != name_count.end()) {
         name_error = true;
         break;
@@ -141,7 +166,8 @@ void MdfToCsvTask::CreateCsvList() {
         dest_file += "_DG_";
         dest_file += std::to_string(measure_no);
       }
-      const std::string cg_name = name_error ? std::string() : cg_group->Name();
+      const std::string cg_name = name_error ? std::string()
+                                    : SafeFileName(cg_group->Name());
       if (cg_list.size() > 1 && cg_name.empty()) {
         dest_file += "_CG_";
         dest_file +=  std::to_string(group_no);
@@ -150,6 +176,11 @@ void MdfToCsvTask::CreateCsvList() {
         dest_file += cg_name;
       }
       dest_file += ext;
+      if (dest_file.parent_path() != dest_path) {
+        throw std::runtime_error(
+          "The CSV file is outside the destination folder. File: "
+          + dest_file.string());
+      }
 
       CsvFileGroup group;
       group.csv_filename = dest_file.string();

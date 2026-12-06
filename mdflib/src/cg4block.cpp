@@ -325,7 +325,7 @@ uint64_t Cg4Block::ReadDataRecord(std::streambuf& buffer,
     }
   } else {
     // Normal fixed length records
-    const auto record_size = static_cast<size_t>(NofDataBytes() + NofInvalidBytes());
+    const size_t record_size = nof_data_bytes_ + nof_invalid_bytes_;
     std::vector<uint8_t> record(record_size, 0);
     count = buffer.sgetn(
         reinterpret_cast<char*>(record.data()),
@@ -412,7 +412,7 @@ void Cg4Block::UpdateVlsdSize(uint64_t nof_data_bytes) {
 }
 
 uint64_t Cg4Block::StepRecord(std::streambuf& buffer) const {
-  const auto record_size = static_cast<size_t>(NofDataBytes() + NofInvalidBytes());
+  const size_t record_size = nof_data_bytes_ + nof_invalid_bytes_;
   return  StepFilePosition(buffer, record_size);
 }
 
@@ -475,9 +475,9 @@ void Cg4Block::PrepareForWriting() {
     nof_invalid_bytes_ = static_cast<uint32_t>(invalid_bit_offset / 8);
   }
 
-  if (const auto total_size = NofInvalidBytes() + NofDataBytes();
+  if (const auto total_size = nof_invalid_bytes_ + nof_data_bytes_;
       total_size > 0) {
-    sample_buffer_.resize(static_cast<size_t>(total_size), 0);
+    sample_buffer_.resize(total_size,0);
   } else {
     sample_buffer_.clear();
     sample_buffer_.shrink_to_fit();
@@ -740,9 +740,9 @@ void Cg4Block::CopyFrom(const IChannelGroup& source) {
     nof_invalid_bytes_ = cg4->nof_invalid_bytes_;
     acquisition_name_ = cg4->acquisition_name_;
   }
-  if (const auto total_size = NofInvalidBytes() + NofDataBytes();
+  if (const auto total_size = nof_invalid_bytes_ + nof_data_bytes_;
       total_size > 0) {
-    sample_buffer_.resize(static_cast<size_t>(total_size), 0);
+    sample_buffer_.resize(total_size,0);
   } else {
     sample_buffer_.clear();
     sample_buffer_.shrink_to_fit();

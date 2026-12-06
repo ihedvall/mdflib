@@ -1311,8 +1311,7 @@ void Cn4Block::SetValid(bool valid, uint64_t array_index) {
     auto& buffer = SampleBuffer();
     const uint32_t invalid_pos = invalid_bit_pos_ +
                                  static_cast<uint32_t>(array_index);
-    const auto byte_offset =
-        static_cast<size_t>(cg_block_->NofDataBytes() + (invalid_pos / 8));
+    const uint32_t byte_offset = cg_block_->NofDataBytes() + (invalid_pos / 8);
     const uint32_t bit_offset = invalid_pos % 8;
     const uint8_t mask = 0x01 << bit_offset;
     if (byte_offset < buffer.size()) {

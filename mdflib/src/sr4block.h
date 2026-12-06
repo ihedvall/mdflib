@@ -80,7 +80,7 @@ void Sr4Block::GetChannelValueT(const IChannel &channel,
                                 uint64_t sample,
                                 uint64_t array_index,
                                 SrValue<T> &value) const {
-  const uint64_t block_size = BlockSize();
+  const auto block_size = BlockSize();
   // A record that is larger than all data cannot be read.
   if (block_size == 0 || block_size > data_list_.size()) {
     return;
@@ -116,9 +116,9 @@ void Sr4Block::GetChannelValueT(const IChannel &channel,
     copy_to_record((sample * 3 * block_size) + (2 * block_size), block_size, 0);
     value.MaxValid = channel.GetChannelValue(record_buffer, value.MaxValue, array_index);
   } else {
-    const uint64_t block_data_size = BlockDataSize();
-    const uint64_t block_invalid_size = BlockInvalidSize();
-    const uint64_t invalid_index = NofSamples() * 3 * block_data_size;
+    const auto block_data_size = BlockDataSize();
+    const auto block_invalid_size = BlockInvalidSize();
+    const auto invalid_index = NofSamples() * 3 * block_data_size;
 
     copy_to_record(sample * 3 * block_data_size, block_data_size, 0);
     copy_to_record(invalid_index + (sample * 3 * block_invalid_size),

@@ -13,7 +13,6 @@
 #include "cn4block.h"
 
 #include <iostream>
-#include <limits>
 namespace mdf::detail {
 
 ConverterSampleQueue::ConverterSampleQueue(MdfWriter& writer,
@@ -175,10 +174,7 @@ void ConverterSampleQueue::CleanQueueCompressed(std::unique_lock<std::mutex>& lo
            : hl4->Type() == Hl4ZipType::TransposeAndDeflate)) {
     const auto record_size =
         cg_list[0]->NofDataBytes() + cg_list[0]->NofInvalidBytes();
-    // A record size that does not fit the DZ parameter is not transposed
-    transpose_size = record_size > 1 &&
-        record_size <= std::numeric_limits<uint32_t>::max()
-        ? static_cast<uint32_t>(record_size) : 0;
+    transpose_size = record_size > 1 ? record_size : 0;
   }
 
   lock.lock();

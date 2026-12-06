@@ -837,9 +837,9 @@ TEST_F(TestRead, MissingVlsdRecord) {
 
 namespace {
 // Appends an SR block with one RV block to the file, links it from the first
-// CG block and sets the data bytes and invalidation bytes of that CG block.
+// CG block and sets the invalidation bytes of that CG block.
 void AddSampleReduction(const path& mdf_file, const std::vector<double>& values,
-                        uint32_t data_bytes, uint32_t invalid_bytes) {
+                        uint32_t invalid_bytes) {
   std::fstream file(mdf_file, std::ios::in | std::ios::out | std::ios::binary);
   const std::string bytes((std::istreambuf_iterator<char>(file)), {});
   const auto cg = bytes.find("##CG");
@@ -876,8 +876,7 @@ void AddSampleReduction(const path& mdf_file, const std::vector<double>& values,
   file.seekp(static_cast<std::streamoff>(cg + 24 + (8 * 4)));  // cg_sr_first
   file.write(reinterpret_cast<const char*>(&sr), sizeof(sr));
   const auto data = static_cast<std::streamoff>(cg + 24 + (8 * links));
-  file.seekp(data + 24);
-  file.write(reinterpret_cast<const char*>(&data_bytes), sizeof(data_bytes));
+  file.seekp(data + 28);
   file.write(reinterpret_cast<const char*>(&invalid_bytes),
              sizeof(invalid_bytes));
 }
@@ -902,19 +901,12 @@ TEST_F(TestRead, SampleReductionRecordSize) {
       auto* channel = group->CreateChannel("Value");
       channel->DataType(ChannelDataType::FloatLe);
       channel->DataBytes(8);
-      writer->CompressData(false);
-      writer->PreTrigTime(0);
       ASSERT_TRUE(writer->InitMeasurement());
-      const uint64_t time = MdfHelper::NowNs();
-      writer->StartMeasurement(time);
-      channel->SetChannelValue(2.5);
-      writer->SaveSample(*group, time);
-      writer->StopMeasurement(time);
       ASSERT_TRUE(writer->FinalizeMeasurement());
     }
     // Mean, min and max records of one SR sample
     ASSERT_NO_FATAL_FAILURE(AddSampleReduction(mdf_file,
-        {0.5, 2.5, 0.0, 1.5, 1.0, 3.5}, 16, invalid_bytes));
+        {0.5, 2.5, 0.0, 1.5, 1.0, 3.5}, invalid_bytes));
 
     MdfReader reader(mdf_file.string());
     ASSERT_TRUE(reader.ReadEverythingButData());

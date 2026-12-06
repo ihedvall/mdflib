@@ -91,12 +91,10 @@ class Cg4Block : public MdfBlock, public IChannelGroup {
   }
   void PrepareForWriting();
 
-  // Both sizes are 32-bit values. They are returned as 64-bit values, so
-  // that their sum (the record size) cannot overflow.
-  uint64_t NofDataBytes() const {
+  uint32_t NofDataBytes() const {
     return nof_data_bytes_;
   }
-  uint64_t NofInvalidBytes() const {
+  uint32_t NofInvalidBytes() const {
     return nof_invalid_bytes_;
   }
   void  WriteSample(std::streambuf& buffer, uint8_t record_id_size,

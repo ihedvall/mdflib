@@ -417,7 +417,13 @@ size_t utf8towchar(const char* s, size_t inSize, wchar_t* out, size_t outsize)
     
     uint8_t* end = start + inSize;
 
-    size_t destLen = cutf_distance(start, end);
+    // A code point above 0xFFFF takes two 16-bit wchar_t (a surrogate pair).
+    size_t destLen = 0;
+    for (uint8_t* it = start; it < end; ++destLen) {
+        const uint32_t cp = cutf_next(&it, nullptr);
+        if (cp > 0xffff && sizeof(wchar_t) == 2)
+            ++destLen;
+    }
 
     // Insufficient buffer size
     if (destLen > outsize)

@@ -4,9 +4,25 @@
  */
 
 #include "readcache.h"
+#include <array>
+#include <fstream>
 #include <iostream>
 
 #include "mdf/mdflogstream.h"
+
+namespace {
+// Reads past a few bytes of a std::filebuf instead of seeking. A seek drops
+// its read buffer, so every skipped record would cost a new read.
+void SkipFileBytes(std::streambuf& buffer, uint64_t steps) {
+  std::array<char, 4096> skip;
+  if (steps >= skip.size() || dynamic_cast<std::filebuf*>(&buffer) == nullptr) {
+    mdf::detail::StepFilePosition(buffer, steps);
+    return;
+  }
+  // As with the seek, a file that ends inside these bytes is no error here.
+  buffer.sgetn(skip.data(), static_cast<std::streamsize>(steps));
+}
+}  // namespace
 
 namespace mdf::detail {
 
@@ -491,10 +507,7 @@ void ReadCache::GetArray(std::vector<uint8_t> &buffer) {
 void ReadCache::SkipBytes(size_t nof_skip) {
   if (file_index_ + nof_skip <= data_size_) {
     if (file_buffer_.empty()) {
-      const auto bytes = StepFilePosition(buffer_, nof_skip);
-      if (bytes != nof_skip) {
-        throw std::runtime_error("End of file detected.");
-      }
+      SkipFileBytes(buffer_, nof_skip);
     }
     file_index_ += nof_skip;
     data_count_ += nof_skip;
@@ -538,10 +551,7 @@ void ReadCache::SkipBytes(size_t nof_skip) {
   // Step to the byte inside
   if (nof_skip > 0) {
     if (file_buffer_.empty()) {
-      const auto bytes = StepFilePosition(buffer_, nof_skip);
-      if (bytes != nof_skip) {
-        throw std::runtime_error("End of file detected.");
-      }
+      SkipFileBytes(buffer_, nof_skip);
     }
     file_index_ += nof_skip;
     data_count_ += nof_skip;

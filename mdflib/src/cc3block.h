@@ -42,6 +42,8 @@ class Cc3Block : public MdfBlock, public IChannelConversion {
                           std::string& eng_value) const override;
   bool ConvertValueRangeToText(double channel_value,
                                std::string& eng_value) const override;
+  bool ConvertValueRangeToNumber(double channel_value,
+                                 double& eng_value) const override;
 
  private:
   bool range_valid_ = false;
@@ -49,6 +51,14 @@ class Cc3Block : public MdfBlock, public IChannelConversion {
   double max_ = 0.0;
   std::string unit_;
   uint16_t conversion_type_ = 0xFFFF;
+
+  // Linear conversion in the default text of a text range table
+  bool linear_default_ = false;
+  double linear_factor_ = 0.0;
+  double linear_offset_ = 0.0;
+
+  [[nodiscard]] const TextRangeConversion* FindRange(
+      double channel_value) const;
 
 
 };

@@ -396,64 +396,78 @@ TEST_F(TestMdfTask, TestRemoteMaster) {
 }
 
 TEST_F(TestMdfTask, TestArrayWithAxisChannel) {
-  const path source_file = path(kTestDir) / "array_axis_channel.mf4";
-  {
-    auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf4Basic);
-    ASSERT_TRUE(writer->Init(source_file.string()));
-    auto* data_group = writer->Header()->CreateDataGroup();
-    auto* group = data_group->CreateChannelGroup("Group");
-    auto* master = group->CreateChannel("Time");
-    master->Type(ChannelType::Master);
-    master->Sync(ChannelSyncType::Time);
-    master->DataType(ChannelDataType::FloatLe);
-    master->DataBytes(8);
-    auto* axis = group->CreateChannel("Axis");
-    axis->DataType(ChannelDataType::FloatLe);
-    axis->DataBytes(8);
-    axis->CreateChannelArray()->Shape({3});
-    auto* curve = group->CreateChannel("Curve");
-    curve->DataType(ChannelDataType::FloatLe);
-    curve->DataBytes(8);
-    auto* array = curve->CreateChannelArray();
-    array->Type(ArrayType::LookUp);
-    array->Shape({3});
-    array->Flags(CaFlag::Axis);  // The axis values are in the channel above
-    array->AxisList()[0] = {data_group, group, axis};
-    auto* fixed = group->CreateChannel("Fixed")->CreateChannelArray();
-    fixed->Shape({3});
-    fixed->Flags(CaFlag::Axis | CaFlag::FixedAxis);  // No links
-    fixed->AxisValues() = {10.0, 20.0, 30.0};
-    ASSERT_TRUE(writer->InitMeasurement());
-    const uint64_t start = MdfHelper::NowNs();
-    writer->StartMeasurement(start);
-    writer->SaveSample(*group, start);
-    writer->StopMeasurement(start);
-    ASSERT_TRUE(writer->FinalizeMeasurement());
-  }
+  for (const bool with_curve : {true, false}) {
+    const path source_file = path(kTestDir) / "array_axis_channel.mf4";
+    remove(source_file);
+    {
+      auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf4Basic);
+      ASSERT_TRUE(writer->Init(source_file.string()));
+      auto* data_group = writer->Header()->CreateDataGroup();
+      auto* group = data_group->CreateChannelGroup("Group");
+      auto* master = group->CreateChannel("Time");
+      master->Type(ChannelType::Master);
+      master->Sync(ChannelSyncType::Time);
+      master->DataType(ChannelDataType::FloatLe);
+      master->DataBytes(8);
+      if (with_curve) {
+        auto* axis = group->CreateChannel("Axis");
+        axis->DataType(ChannelDataType::FloatLe);
+        axis->DataBytes(8);
+        axis->CreateChannelArray()->Shape({3});
+        auto* curve = group->CreateChannel("Curve");
+        curve->DataType(ChannelDataType::FloatLe);
+        curve->DataBytes(8);
+        auto* array = curve->CreateChannelArray();
+        array->Type(ArrayType::LookUp);
+        array->Shape({3});
+        array->Flags(CaFlag::Axis);  // The axis values are in the channel above
+        array->AxisList()[0] = {data_group, group, axis};
+      }
+      auto* fixed = group->CreateChannel("Fixed")->CreateChannelArray();
+      fixed->Shape({3});
+      fixed->Flags(CaFlag::Axis | CaFlag::FixedAxis);  // No links
+      fixed->AxisValues() = {10.0, 20.0, 30.0};
+      ASSERT_TRUE(writer->InitMeasurement());
+      const uint64_t start = MdfHelper::NowNs();
+      writer->StartMeasurement(start);
+      writer->SaveSample(*group, start);
+      writer->StopMeasurement(start);
+      ASSERT_TRUE(writer->FinalizeMeasurement());
+    }
 
-  for (const auto type : {MdfTaskType::MdfSortingTask,
-                          MdfTaskType::MdfCuttingTask}) {
-    auto task = MdfFactory::CreateTask(type);
-    ASSERT_TRUE(task);
-    task->SourceFile(source_file.string());
-    const path dest_file = path(kTestDir) /
-        (type == MdfTaskType::MdfCuttingTask ? "array_axis_channel_cut.mf4"
-                                             : "array_axis_channel_sort.mf4");
-    task->DestinationFile(dest_file.string());
-    task->Run();
-    ASSERT_TRUE(task->Result());
+    for (const auto type : {MdfTaskType::MdfSortingTask,
+                            MdfTaskType::MdfCuttingTask}) {
+      auto task = MdfFactory::CreateTask(type);
+      ASSERT_TRUE(task);
+      task->SourceFile(source_file.string());
+      const path dest_file = path(kTestDir) /
+          (type == MdfTaskType::MdfCuttingTask ? "array_axis_channel_cut.mf4"
+                                               : "array_axis_channel_sort.mf4");
+      remove(dest_file);
+      task->DestinationFile(dest_file.string());
+      task->Run();
+      if (with_curve) {
+        EXPECT_FALSE(task->Result());
+        const auto& messages = task->MessageList();
+        EXPECT_TRUE(!messages.empty() && messages.front().find(
+            "Channel arrays with references to other blocks are not "
+            "supported. Channel: Curve") != std::string::npos);
+        EXPECT_FALSE(exists(dest_file));
+        continue;
+      }
+      ASSERT_TRUE(task->Result());
 
-    MdfReader reader(dest_file.string());
-    ASSERT_TRUE(reader.ReadEverythingButData());
-    const auto* data_group = reader.GetFile()->Header()->LastDataGroup();
-    ASSERT_TRUE(data_group != nullptr);
-    const auto* group = data_group->GetChannelGroup("Group");
-    ASSERT_TRUE(group != nullptr);
-    EXPECT_TRUE(group->GetChannel("Curve") == nullptr);
-    const auto* fixed = group->GetChannel("Fixed");
-    ASSERT_TRUE(fixed != nullptr && fixed->ChannelArray(0) != nullptr);
-    EXPECT_EQ(fixed->ChannelArray(0)->AxisValues(),
-              (std::vector<double>{10.0, 20.0, 30.0}));
+      MdfReader reader(dest_file.string());
+      ASSERT_TRUE(reader.ReadEverythingButData());
+      const auto* data_group = reader.GetFile()->Header()->LastDataGroup();
+      ASSERT_TRUE(data_group != nullptr);
+      const auto* group = data_group->GetChannelGroup("Group");
+      ASSERT_TRUE(group != nullptr);
+      const auto* fixed = group->GetChannel("Fixed");
+      ASSERT_TRUE(fixed != nullptr && fixed->ChannelArray(0) != nullptr);
+      EXPECT_EQ(fixed->ChannelArray(0)->AxisValues(),
+                (std::vector<double>{10.0, 20.0, 30.0}));
+    }
   }
 }
 

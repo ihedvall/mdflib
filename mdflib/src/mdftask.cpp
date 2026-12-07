@@ -285,9 +285,9 @@ IChannelGroup* MdfTask::CopyChannelConfig(const IChannelGroup& source_cg,
                       return source_ca != nullptr &&
                              source_ca->HasReferenceToOtherBlock();
                     })) {
-      MDF_ERROR() << "Channel arrays with references to other blocks are not "
-                  << "supported. Skipped channel: " << source_cn->Name();
-      continue;
+      throw std::runtime_error(
+        "Channel arrays with references to other blocks are not supported. "
+        "Channel: " + source_cn->Name());
     }
     IChannel* dest_cn = dest_cg->CreateChannel();
     if (dest_cn == nullptr) {

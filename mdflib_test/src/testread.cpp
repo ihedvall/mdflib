@@ -198,6 +198,17 @@ TEST_F(TestRead, IdBlock)  // NOLINT
   EXPECT_EQ(id.Version(), 410);
 }
 
+TEST_F(TestRead, EmptyFile) {
+  // A file that a logger or a copy left empty
+  const path mdf_file = temp_directory_path() / "empty_file.mf4";
+  ASSERT_TRUE(std::ofstream(mdf_file, std::ios::binary | std::ios::trunc));
+
+  MdfReader reader(mdf_file.string());
+  EXPECT_FALSE(reader.IsOk());
+  std::error_code err;
+  std::filesystem::remove(mdf_file, err);
+}
+
 TEST_F(TestRead, HeaderBlock)  // NOLINT
 {
   if (kMdfList.empty()) {

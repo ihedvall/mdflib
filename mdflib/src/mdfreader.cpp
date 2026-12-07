@@ -305,7 +305,14 @@ void MdfReader::VerifyMdfFile() {
   }
 
   auto id_block = std::make_unique<IdBlock>();
-  id_block->Read(*file_);
+  try {
+    id_block->Read(*file_);
+  } catch (const std::exception& err) {
+    MDF_ERROR() << "Failed to read the ID block. File: " << Filename()
+                << ", Error: " << err.what();
+    Close();
+    return;
+  }
 
   if (Platform::strnicmp(id_block->FileId().c_str(), "MDF", 3) == 0 ||
       Platform::strnicmp(id_block->FileId().c_str(), "UnFinMF", 7) == 0) {

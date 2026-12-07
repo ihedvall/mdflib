@@ -341,10 +341,11 @@ void Writer4SampleQueue::SetLastPosition(std::streambuf& buffer) {
 void Writer4SampleQueue::UpdateSdIndex(const Cn4Block& cn4, uint64_t sd_index,
                                        SampleRecord& sample) {
   const mdf::LittleBuffer buff(sd_index);
-  const auto index_pos = cn4.ByteOffset();
+  const uint64_t index_pos = cn4.ByteOffset();  // No 32-bit wrap below
   if (index_pos + 8 <= sample.record_buffer.size()) {
     std::copy(buff.cbegin(), buff.cend(),
-              std::next(sample.record_buffer.begin(), index_pos));
+              std::next(sample.record_buffer.begin(),
+                        static_cast<std::ptrdiff_t>(index_pos)));
   }
 }
 

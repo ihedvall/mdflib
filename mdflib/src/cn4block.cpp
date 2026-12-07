@@ -789,20 +789,19 @@ bool Cn4Block::GetTextValue(const std::vector<uint8_t> &record_buffer,
     // Index into the local data buffer
     uint64_t index = 0;
     valid = GetUnsignedValue(record_buffer, index);
-    if (index + 4 > data_list_.size()) {
+    if (data_list_.size() < 4 || index > data_list_.size() - 4) {
       return false;
     }
     const LittleBuffer<uint32_t> length(data_list_, static_cast<size_t>(index) );
+    if (length.value() > data_list_.size() - index - 4) {
+      return false;
+    }
     try {
       temp.resize(length.value(), 0);
     } catch (const std::exception&) {
       return false;
     }
-    if (index + 4 + length.value() <= data_list_.size()) {
-      memcpy(temp.data(), data_list_.data() + index + 4, length.value());
-    } else {
-      valid = false;
-    }
+    memcpy(temp.data(), data_list_.data() + index + 4, length.value());
 
   } else {
     try {
@@ -923,32 +922,34 @@ bool Cn4Block::GetByteArrayValue(const std::vector<uint8_t> &record_buffer,
     // in a SD block.
     uint64_t index = 0;  // Actual offset into the data block.
     valid = GetUnsignedValue(record_buffer, index);
-    if (index + 4 > data_list_.size()) {
+    if (data_list_.size() < 4 || index > data_list_.size() - 4) {
+      dest.clear();
       return false;
     }
     const LittleBuffer<uint32_t> length(data_list_, static_cast<size_t>(index) );
+    if (length.value() > data_list_.size() - index - 4) {
+      dest.clear();
+      return false;
+    }
     try {
       dest.resize(length.value(), 0);
     } catch (const std::exception&) {
       return false; // Return invalid value
     }
-    if (index + 4 + length.value() <= data_list_.size()) {
-      memcpy(dest.data(), data_list_.data() + index + 4, length.value());
-    } else {
-      valid = false;
-    }
+    memcpy(dest.data(), data_list_.data() + index + 4, length.value());
 
   } else {
+    if (offset > record_buffer.size() ||
+        nof_bytes > record_buffer.size() - offset) {
+      dest.clear();
+      return false;
+    }
     try {
       dest.resize(static_cast<size_t>(nof_bytes), 0);
     } catch (const std::exception&) {
       return false; // Return invalid value
     }
-    if (offset + nof_bytes <= record_buffer.size()) {
-      memcpy(dest.data(), record_buffer.data() + offset, static_cast<size_t>(nof_bytes) );
-    } else {
-      valid = false;
-    }
+    memcpy(dest.data(), record_buffer.data() + offset, static_cast<size_t>(nof_bytes) );
   }
 
   return valid;

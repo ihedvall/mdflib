@@ -801,4 +801,50 @@ TEST_F(TestMdfTask, TestCsvQuotes) {
       << header;
   EXPECT_NE(row.find("\"said \"\"on\"\"\""), std::string::npos) << row;
 }
+
+TEST_F(TestMdfTask, TestCsvGroupNameWithPath) {
+  path test_dir(kTestDir);
+  test_dir.append("csv_group_name");
+  const path dest_dir = test_dir / "out";
+  create_directories(dest_dir);
+  // A file outside the destination folder that the export may not replace
+  const path outside_file = test_dir / "slash.csv";
+  std::ofstream(outside_file) << "keep";
+
+  // One data group with two channel groups, so the names are used
+  const path mdf_file = test_dir / "names.mf4";
+  {
+    auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf4Basic);
+    ASSERT_TRUE(writer->Init(mdf_file.string()));
+    auto* data_group = writer->Header()->CreateDataGroup();
+    for (const std::string name : {"a/../../slash", "b"}) {
+      auto* master =
+          data_group->CreateChannelGroup(name)->CreateChannel("Time");
+      master->Type(ChannelType::Master);
+      master->DataType(ChannelDataType::FloatLe);
+      master->DataBytes(8);
+    }
+    ASSERT_TRUE(writer->InitMeasurement());
+    const uint64_t start = MdfHelper::NowNs();
+    writer->StartMeasurement(start);
+    for (auto* group : data_group->ChannelGroups()) {
+      writer->SaveSample(*group, start);
+    }
+    writer->StopMeasurement(start);
+    ASSERT_TRUE(writer->FinalizeMeasurement());
+  }
+
+  auto task = MdfFactory::CreateTask(MdfTaskType::MdfConvertToCsvTask);
+  ASSERT_TRUE(task);
+  task->SourceFile(mdf_file.string());
+  task->DestinationFile((dest_dir / "names.csv").string());
+  task->OverwriteFile(true);
+  task->Run();
+  EXPECT_TRUE(task->Result());
+  EXPECT_TRUE(exists(dest_dir / "names_CG_1.csv"));
+  EXPECT_TRUE(exists(dest_dir / "names_CG_2.csv"));
+  std::string text;
+  std::getline(std::ifstream(outside_file), text);
+  EXPECT_EQ(text, "keep");
+}
 }  // namespace mdf::test

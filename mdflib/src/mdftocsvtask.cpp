@@ -115,7 +115,8 @@ void MdfToCsvTask::CreateCsvList() {
         continue;
       }
       const std::string name = cg_group->Name();
-      if (name_count.find(name) != name_count.end()) {
+      if (name_count.find(name) != name_count.end() ||
+          name.find_first_of("/\\:") != std::string::npos) {
         name_error = true;
         break;
       }

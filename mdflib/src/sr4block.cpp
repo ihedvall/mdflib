@@ -177,7 +177,7 @@ uint64_t Sr4Block::BlockSize() const {
     return 0;
   }
 
-  return cg4->NofDataBytes() + cg4->NofInvalidBytes();
+  return uint64_t{cg4->NofDataBytes()} + cg4->NofInvalidBytes();
 }
 
 uint64_t Sr4Block::BlockDataSize() const {

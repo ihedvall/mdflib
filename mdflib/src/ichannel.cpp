@@ -1002,6 +1002,10 @@ double IChannel::GetTimestamp(uint64_t sample, const std::vector<uint8_t> &recor
 
 void IChannel::SetTimestamp(double timestamp,
                             std::vector<uint8_t> &record_buffer) const {
+  // A record read from a file can be shorter than its channels
+  if (uint64_t{ByteOffset()} + (BitCount() / 8) > record_buffer.size()) {
+    return;
+  }
   // If conversion is in use, reverse convert to channel value
   const auto* conversion = ChannelConversion();
   if (conversion != nullptr &&

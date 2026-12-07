@@ -835,6 +835,98 @@ TEST_F(TestRead, MissingVlsdRecord) {
   EXPECT_TRUE(data_bytes.empty());
 }
 
+namespace {
+// Appends an SR block with one RV block to the file, links it from the first
+// CG block and sets the invalidation bytes of that CG block.
+void AddSampleReduction(const path& mdf_file, const std::vector<double>& values,
+                        uint32_t invalid_bytes) {
+  std::fstream file(mdf_file, std::ios::in | std::ios::out | std::ios::binary);
+  const std::string bytes((std::istreambuf_iterator<char>(file)), {});
+  const auto cg = bytes.find("##CG");
+  ASSERT_NE(cg, std::string::npos);
+  uint64_t links = 0;
+  std::memcpy(&links, bytes.data() + cg + 16, sizeof(links));
+
+  const auto add = [](std::string& dest, const auto& number) {
+    dest.append(reinterpret_cast<const char*>(&number), sizeof(number));
+  };
+  const uint64_t sr = (bytes.size() + 7) / 8 * 8;
+  const uint64_t rv = sr + 64;
+  std::string blocks(static_cast<size_t>(sr - bytes.size()), '\0');
+  blocks.append("##SR", 4);
+  blocks.append(4, '\0');
+  add(blocks, uint64_t{64});  // Block length
+  add(blocks, uint64_t{2});   // Number of links
+  add(blocks, uint64_t{0});   // sr_sr_next
+  add(blocks, rv);            // sr_data
+  add(blocks, uint64_t{1});   // sr_cycle_count
+  add(blocks, 1.0);           // sr_interval
+  blocks.push_back('\x01');   // sr_sync_type time
+  blocks.append(7, '\0');     // sr_flags and reserved
+  blocks.append("##RV", 4);
+  blocks.append(4, '\0');
+  add(blocks, uint64_t{24 + (8 * values.size())});
+  add(blocks, uint64_t{0});
+  for (const double value : values) {
+    add(blocks, value);
+  }
+  file.seekp(0, std::ios::end);
+  file.write(blocks.data(), static_cast<std::streamsize>(blocks.size()));
+
+  file.seekp(static_cast<std::streamoff>(cg + 24 + (8 * 4)));  // cg_sr_first
+  file.write(reinterpret_cast<const char*>(&sr), sizeof(sr));
+  const auto data = static_cast<std::streamoff>(cg + 24 + (8 * links));
+  file.seekp(data + 28);
+  file.write(reinterpret_cast<const char*>(&invalid_bytes),
+             sizeof(invalid_bytes));
+}
+}  // namespace
+
+TEST_F(TestRead, SampleReductionRecordSize) {
+  // 16 data bytes and 0xFFFFFFFF invalidation bytes gave a 15 byte record in
+  // 32 bits, and the time in its first 8 bytes was read as valid. 16 + 0 is
+  // the valid record.
+  for (const uint32_t invalid_bytes : {0U, 0xFFFFFFFFU}) {
+    const path mdf_file = temp_directory_path() / "sample_reduction_size.mf4";
+    std::error_code err;
+    std::filesystem::remove(mdf_file, err);
+    {
+      auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf4Basic);
+      ASSERT_TRUE(writer && writer->Init(mdf_file.string()));
+      auto* group = writer->Header()->CreateDataGroup()->CreateChannelGroup();
+      auto* master = group->CreateChannel("Time");
+      master->Type(ChannelType::Master);
+      master->DataType(ChannelDataType::FloatLe);
+      master->DataBytes(8);
+      auto* channel = group->CreateChannel("Value");
+      channel->DataType(ChannelDataType::FloatLe);
+      channel->DataBytes(8);
+      ASSERT_TRUE(writer->InitMeasurement());
+      ASSERT_TRUE(writer->FinalizeMeasurement());
+    }
+    // Mean, min and max records of one SR sample
+    ASSERT_NO_FATAL_FAILURE(AddSampleReduction(mdf_file,
+        {0.5, 2.5, 0.0, 1.5, 1.0, 3.5}, invalid_bytes));
+
+    MdfReader reader(mdf_file.string());
+    ASSERT_TRUE(reader.ReadEverythingButData());
+    const auto* group = reader.GetDataGroup(0)->ChannelGroups()[0];
+    const auto* cg4 = dynamic_cast<const Cg4Block*>(group);
+    ASSERT_TRUE(cg4 != nullptr && cg4->Sr4().size() == 1);
+    auto& sr4 = *cg4->Sr4()[0];
+    ASSERT_TRUE(reader.ReadSrData(sr4));
+    SrValue<double> time;
+    sr4.GetChannelValue(*group->GetChannel("Time"), 0, 0, time);
+    const bool valid = invalid_bytes == 0;
+    EXPECT_EQ(time.MeanValid, valid);
+    EXPECT_EQ(time.MaxValid, valid);
+    if (valid) {
+      EXPECT_EQ(time.MeanValue, 0.5);
+      EXPECT_EQ(time.MaxValue, 1.0);
+    }
+  }
+}
+
 TEST_F(TestRead, TruncatedMdf3) {
   const path mdf_file = temp_directory_path() / "truncated_mdf3.mdf";
   std::error_code err;

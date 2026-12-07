@@ -1168,6 +1168,39 @@ TEST_F(TestWrite, Mdf4CopyValueToText) {
   EXPECT_EQ(text, "Off");
 }
 
+TEST_F(TestWrite, Mdf4ValueToTextStartingWithLess) {
+  if (kSkipTest) {
+    GTEST_SKIP();
+  }
+  path mdf_file(kTestDir);
+  mdf_file.append("value_to_text_less.mf4");
+  remove(mdf_file);  // The writer appends to an existing file
+  {
+    auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf4Basic);
+    ASSERT_TRUE(writer->Init(mdf_file.string()));
+    auto* channel = writer->Header()->CreateDataGroup()->CreateChannelGroup(
+        "Group")->CreateChannel("Level");
+    channel->DataType(ChannelDataType::UnsignedIntegerLe);
+    channel->DataBytes(1);
+    auto* conv = channel->CreateChannelConversion();
+    conv->Type(ConversionType::ValueToText);
+    conv->Parameter(0, 0.0);
+    conv->Reference(0, "<1%");  // A text, not XML
+    conv->Reference(1, "1% or more");
+    ASSERT_TRUE(writer->InitMeasurement());
+    ASSERT_TRUE(writer->FinalizeMeasurement());
+  }
+
+  MdfReader reader(mdf_file.string());
+  ASSERT_TRUE(reader.ReadEverythingButData());
+  const auto* conv = reader.GetFile()->Header()->LastDataGroup()
+      ->ChannelGroups()[0]->Channels()[0]->ChannelConversion();
+  ASSERT_TRUE(conv != nullptr);
+  std::string text;
+  EXPECT_TRUE(conv->Convert(0U, text));
+  EXPECT_EQ(text, "<1%");
+}
+
 TEST_F(TestWrite, Mdf4InterpolationOfNan) {
   if (kSkipTest) {
     GTEST_SKIP();

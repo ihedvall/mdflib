@@ -5,6 +5,7 @@
 
 #include "mdf/mdftask.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <sstream>
 
@@ -276,6 +277,17 @@ IChannelGroup* MdfTask::CopyChannelConfig(const IChannelGroup& source_cg,
   for (const IChannel* source_cn : source_cn_list) {
     if (source_cn == nullptr) {
       continue;
+    }
+    // CopyConfigFrom() skips these arrays, the channel would keep one value
+    const auto ca_list = source_cn->ChannelArrays();
+    if (std::any_of(ca_list.cbegin(), ca_list.cend(),
+                    [] (const IChannelArray* source_ca) {
+                      return source_ca != nullptr &&
+                             source_ca->HasReferenceToOtherBlock();
+                    })) {
+      throw std::runtime_error(
+        "Channel arrays with references to other blocks are not supported. "
+        "Channel: " + source_cn->Name());
     }
     IChannel* dest_cn = dest_cg->CreateChannel();
     if (dest_cn == nullptr) {

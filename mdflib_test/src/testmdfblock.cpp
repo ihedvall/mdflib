@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 #include "cc3block.h"
+#include "cc4block.h"
 #include "mdfblock.h"
 #include "mdf/mdfreader.h"
 #include "mdf/idatagroup.h"
@@ -223,6 +224,87 @@ TEST(TestMdfBlock, Mdf3TextRangeLinearDefault) {
   EXPECT_TRUE(conversion.Convert(4095U, text));
   EXPECT_EQ(text, "SNA");
   EXPECT_FALSE(conversion.Convert(4095U, value));
+}
+
+TEST(TestMdfBlock, Mdf4ScaledEnumerate) {
+  // J1939 scaled enumerate as MDF 4 value to text and value range to text
+  // tables. 254 and 255 are error texts, all other values go through the
+  // default linear conversion, which shows one decimal.
+  const auto add = [](std::string& dest, const auto& value) {
+    dest.append(reinterpret_cast<const char*>(&value), sizeof(value));
+  };
+  const auto add_header = [&add](std::string& dest, const char* id,
+                                 uint64_t length, uint64_t nof_links) {
+    dest.append(id, 4);
+    dest.append(4, '\0');
+    add(dest, length);
+    add(dest, nof_links);
+  };
+  const auto add_tx = [&](std::string& dest, const std::string& text) {
+    add_header(dest, "##TX", 24 + text.size() + 1, 0);
+    dest.append(text);
+    dest.push_back('\0');
+  };
+  const auto add_cc = [&](std::string& dest, uint8_t type, uint16_t flags,
+                          const std::vector<int64_t>& refs,
+                          const std::vector<double>& values) {
+    add_header(dest, "##CC", 48 + (4 + refs.size() + values.size()) * 8,
+               4 + refs.size());
+    dest.append(4 * 8, '\0');  // Name, unit, comment and inverse
+    for (const auto ref : refs) {
+      add(dest, ref);
+    }
+    add(dest, type);
+    add(dest, static_cast<uint8_t>(1));  // Decimals
+    add(dest, flags);
+    add(dest, static_cast<uint16_t>(refs.size()));
+    add(dest, static_cast<uint16_t>(values.size()));
+    add(dest, 0.0);
+    add(dest, 0.0);
+    for (const auto value : values) {
+      add(dest, value);
+    }
+  };
+  constexpr int64_t kRange = 120;
+  constexpr int64_t kError = kRange + 136;
+  constexpr int64_t kNotAvailable = kError + 30;
+  constexpr int64_t kLinear = kNotAvailable + 37;
+  const std::vector refs = {kError, kNotAvailable, kLinear};
+  std::string bytes;
+  add_cc(bytes, 7, CcFlag::StatusString, refs, {254, 255});
+  add_cc(bytes, 8, CcFlag::StatusString, refs, {254, 254, 255, 255});
+  add_tx(bytes, "Error");
+  add_tx(bytes, "NotAvailable");
+  add_cc(bytes, 1, CcFlag::PrecisionValid, {}, {0.0, 0.125});
+
+  const std::string filename = MakeTestFilePath("scaled_enumerate.bin");
+  {
+    std::ofstream file(filename, std::ios_base::binary);
+    file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+  }
+  std::filebuf buffer;
+  ASSERT_TRUE(buffer.open(filename, std::ios_base::in | std::ios_base::binary));
+  Cc4Block value_to_text;
+  value_to_text.ChannelDataType(0);  // Unsigned integer
+  value_to_text.Read(buffer);
+  buffer.pubseekpos(kRange);
+  Cc4Block range_to_text;
+  range_to_text.ChannelDataType(0);
+  range_to_text.Read(buffer);
+
+  for (const auto* conversion : {&value_to_text, &range_to_text}) {
+    double value = 0.0;
+    EXPECT_TRUE(conversion->Convert(1003U, value));
+    EXPECT_DOUBLE_EQ(value, 125.375);
+    std::string text;
+    EXPECT_TRUE(conversion->Convert(1003U, text));
+    EXPECT_EQ(text, "125.4");
+    EXPECT_TRUE(conversion->Convert(254U, text));
+    EXPECT_EQ(text, "Error");
+    EXPECT_FALSE(conversion->Convert(254U, value));
+    EXPECT_TRUE(conversion->Convert(255U, text));
+    EXPECT_EQ(text, "NotAvailable");
+  }
 }
 
 

@@ -314,6 +314,11 @@ bool IChannelConversion::ConvertValueRangeToNumber(double channel_value,
   return false;
 }
 
+bool IChannelConversion::ConvertValueToNumber(double channel_value,
+                                              double &eng_value) const {
+  return false;
+}
+
 bool IChannelConversion::ConvertTextToTranslation(
     const std::string &channel_value, std::string &eng_value) const {
   return false;

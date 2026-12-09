@@ -340,7 +340,9 @@ class IChannelConversion : public IBlock {
   virtual bool ConvertExponential(double channel_value,
       double& eng_value) const; ///< Exponential conversion (MDF3).
   virtual bool ConvertValueRangeToNumber(double channel_value,
-      double& eng_value) const; ///< Numeric default of a text range (MDF3).
+      double& eng_value) const; ///< Numeric result of a text range table.
+  virtual bool ConvertValueToNumber(double channel_value,
+      double& eng_value) const; ///< Numeric result of a value to text table.
 };
 
 template <typename T, typename V>
@@ -348,7 +350,8 @@ inline bool IChannelConversion::Convert(const T& channel_value,
   V& eng_value) const {
   bool valid = false;
   double value = 0.0;
-  switch (Type()) {
+  const auto type = Type();
+  switch (type) {
     case ConversionType::Linear: {
       valid = ConvertLinear(static_cast<double>(channel_value), value);
       eng_value = static_cast<V>(value);
@@ -387,17 +390,12 @@ inline bool IChannelConversion::Convert(const T& channel_value,
       break;
     }
 
-    case ConversionType::ValueToText: {
-      std::string text;
-      valid = ConvertValueToText(static_cast<double>(channel_value), text);
-      std::istringstream s(text);
-      valid = valid && static_cast<bool>(s >> eng_value);
-      break;
-    }
-
+    case ConversionType::ValueToText:
     case ConversionType::ValueRangeToText: {
-      if (ConvertValueRangeToNumber(static_cast<double>(channel_value),
-                                    value)) {
+      const bool range = type == ConversionType::ValueRangeToText;
+      const auto number = static_cast<double>(channel_value);
+      if (range ? ConvertValueRangeToNumber(number, value)
+                : ConvertValueToNumber(number, value)) {
         // An integer only takes a value inside its range
         if constexpr (std::is_integral_v<V>) {
           using Limits = std::numeric_limits<V>;
@@ -411,8 +409,8 @@ inline bool IChannelConversion::Convert(const T& channel_value,
         break;
       }
       std::string text;
-      valid =
-          ConvertValueRangeToText(static_cast<double>(channel_value), text);
+      valid = range ? ConvertValueRangeToText(number, text)
+                    : ConvertValueToText(number, text);
       std::istringstream s(text);
       valid = valid && static_cast<bool>(s >> eng_value);
       break;

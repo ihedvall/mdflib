@@ -149,7 +149,14 @@ void WriteCache::WorkThread() {
     std::unique_lock lock(locker_);
     for (auto& [channel_group, sample_queue] : cache_) {
       if (sample_queue) {
-        sample_queue->CleanQueue(lock);
+        try {
+          sample_queue->CleanQueue(lock);
+        } catch (...) {
+          MDF_ERROR() << "Failed to save queue";
+          if (!lock.owns_lock()) {
+            lock.lock(); // A failed save may return unlocked
+          }
+        }
       }
     }
     if (!lock.owns_lock()) {

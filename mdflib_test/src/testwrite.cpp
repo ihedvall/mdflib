@@ -3473,6 +3473,47 @@ TEST_F(TestWrite, MdfConverterSavesBeforeStop) {
   }
 }
 
+TEST_F(TestWrite, Mdf4WriteErrorAtStop) {
+  if (kSkipTest) {
+    GTEST_SKIP();
+  }
+  // A file buffer on a full disk fails to seek, as it cannot flush its data
+  class FullDiskBuffer : public std::filebuf {
+   public:
+    bool full = false;
+   protected:
+    pos_type seekoff(off_type off, std::ios_base::seekdir dir,
+                     std::ios_base::openmode which) override {
+      return full ? pos_type(off_type(-1))
+                  : std::filebuf::seekoff(off, dir, which);
+    }
+  };
+  path mdf_file(kTestDir);
+  mdf_file.append("write_error_at_stop.mf4");
+  auto buffer = std::make_shared<FullDiskBuffer>();
+  ASSERT_TRUE(buffer->open(mdf_file.string(),
+                           std::ios_base::in | std::ios_base::out |
+                               std::ios_base::binary | std::ios_base::trunc) !=
+              nullptr);
+
+  auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf4Basic);
+  ASSERT_TRUE(writer->Init(buffer));
+  writer->SavePeriodic(false);
+  auto* group = writer->Header()->CreateDataGroup()->CreateChannelGroup("Group");
+  auto* signal = group->CreateChannel("Signal");
+  signal->DataType(ChannelDataType::FloatLe);
+  signal->DataBytes(8);
+  ASSERT_TRUE(writer->InitMeasurement());
+  const auto start = TimeStampToNs();
+  writer->StartMeasurement(start);
+  signal->SetChannelValue(1.0);
+  writer->SaveSample(*group, start);
+
+  buffer->full = true;
+  writer->StopMeasurement(start);
+  EXPECT_FALSE(writer->FinalizeMeasurement());
+}
+
 TEST_F(TestWrite, Mdf4SharedConversion) {
   if (kSkipTest) {
     GTEST_SKIP();

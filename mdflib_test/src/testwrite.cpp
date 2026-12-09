@@ -1020,7 +1020,9 @@ TEST_F(TestWrite, Mdf4TextConversionsInObserver) {
     to_text->Type(ConversionType::TextToTranslation);
     to_text->Reference(0, "warm");
     to_text->Reference(1, "Ready now");
-    to_text->Reference(2, "No translation");  // Default text
+    to_text->Reference(2, "42");
+    to_text->Reference(3, "17");
+    to_text->Reference(4, "No translation");  // Default text
     auto* log = group->CreateChannel("Log");  // Text with a numeric conversion
     log->DataType(ChannelDataType::StringUTF8);
     log->DataBytes(8);
@@ -1031,7 +1033,7 @@ TEST_F(TestWrite, Mdf4TextConversionsInObserver) {
     writer->InitMeasurement();
     const auto start = TimeStampToNs();
     writer->StartMeasurement(start);
-    for (const char* text : {"warm", "other"}) {
+    for (const char* text : {"warm", "other", "42"}) {
       number->SetChannelValue(std::string(text));
       label->SetChannelValue(std::string(text));
       log->SetChannelValue(std::string(text));
@@ -1064,6 +1066,14 @@ TEST_F(TestWrite, Mdf4TextConversionsInObserver) {
   EXPECT_EQ(text, "No translation");
   EXPECT_TRUE(log->GetEngValue(1, text));
   EXPECT_EQ(text, "other");
+
+  std::vector<double> values;
+  EXPECT_EQ(label->GetChannelSamples(values),
+            (std::vector<bool>{false, false, true}));
+  EXPECT_EQ(values, (std::vector<double>{0.0, 0.0, 42.0}));
+  EXPECT_EQ(label->GetEngSamples(values),
+            (std::vector<bool>{false, false, true}));
+  EXPECT_EQ(values, (std::vector<double>{0.0, 0.0, 17.0}));
 }
 
 TEST_F(TestWrite, Mdf4TextTranslationNil) {

@@ -271,6 +271,7 @@ bool IChannelObserver::GetChannelValue(uint64_t sample, V& value, uint64_t array
       valid = GetSampleText(sample, v, array_index);
       std::istringstream s(v);
       s >> value;
+      valid = valid && !s.fail();
       break;
     }
 
@@ -400,7 +401,7 @@ bool IChannelObserver::GetEngValue(uint64_t sample, V& value, uint64_t array_ind
         std::string temp;
         conversion->Convert(v, temp);
         std::istringstream temp1(temp);
-        temp1 >> value;
+        valid = static_cast<bool>(temp1 >> value);
       }
       break;
     }

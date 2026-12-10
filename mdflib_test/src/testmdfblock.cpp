@@ -12,6 +12,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <string_view>
 
 using namespace std::filesystem;
@@ -169,6 +170,35 @@ TEST(TestMdfBlock, TestEllipseComment) {
     const std::string desc_dg = data_group->Description();
     EXPECT_FALSE(IsEllipse(desc_dg)) << desc_dg;
   }
+}
+
+TEST(TestMdfBlock, ReadStrWithPaddingAndTruncation) {
+  const std::string test_file = MakeTestFilePath("readstr_single.bin");
+  {
+    std::ofstream out(test_file, std::ios::binary | std::ios::trunc);
+    const char data[13] = {'H', 'e', 'l', 'l', 'o', '\0', 'x', 'x', 'x', 'x',
+                           'a', 'b', 'c'};
+    out.write(data, sizeof(data));
+  }
+
+  std::filebuf buf;
+  ASSERT_TRUE(buf.open(test_file, std::ios::in | std::ios::binary) != nullptr);
+  std::string out_text;
+  EXPECT_EQ(ReadStr(buf, out_text, 10), 10U);
+  EXPECT_EQ(out_text, "Hello");
+
+  // Truncated field at EOF must not append 0xFF bytes.
+  EXPECT_EQ(ReadStr(buf, out_text, 10), 10U);
+  EXPECT_EQ(out_text, "abc");
+
+  buf.close();
+  remove(test_file);
+}
+
+TEST(TestMdfBlock, ReadStrImpossibleLength) {
+  std::stringbuf buf("abc");
+  std::string out_text;
+  EXPECT_THROW(ReadStr(buf, out_text, UINT64_MAX), std::runtime_error);
 }
 
 TEST(TestMdfBlock, Mdf3TextRangeLinearDefault) {

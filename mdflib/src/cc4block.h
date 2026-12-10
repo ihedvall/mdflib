@@ -89,6 +89,10 @@ class Cc4Block : public MdfBlock, public IChannelConversion {
                           double& eng_value) const override;
   bool ConvertTextToTranslation(const std::string& channel_value,
                                 std::string& eng_value) const override;
+  bool ConvertValueToNumber(double channel_value,
+                            double& eng_value) const override;
+  bool ConvertValueRangeToNumber(double channel_value,
+                                 double& eng_value) const override;
 
  private:
   uint8_t type_ = 0;
@@ -103,6 +107,11 @@ class Cc4Block : public MdfBlock, public IChannelConversion {
   std::unique_ptr<Cc4Block> cc_block_;  ///< Inverse conversion block
   std::unique_ptr<Md4Block> unit_;
   RefList ref_list_;
+  bool cc_reference_ = false;  ///< A reference may be a CC block
+
+  [[nodiscard]] size_t ValueIndex(double channel_value) const;
+  [[nodiscard]] size_t RangeIndex(double channel_value) const;
+  [[nodiscard]] const IChannelConversion* ReferenceCc(size_t ref_index) const;
 };
 
 }  // namespace mdf::detail

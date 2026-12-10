@@ -273,6 +273,7 @@ uint64_t Cc4Block::Read(std::streambuf& buffer) {  // NOLINT
         cc->ChannelDataType(channel_data_type_);
         cc->Read(buffer);
         ref_list_.emplace_back(std::move(cc));
+        cc_reference_ = true;
       } else {
         ref_list_.emplace_back(std::unique_ptr<MdfBlock>());
       }
@@ -350,12 +351,7 @@ MdfBlock* Cc4Block::Find(int64_t index) const {  // NOLINT
   return MdfBlock::Find(index);
 }
 
-bool Cc4Block::ConvertValueToText(double channel_value,
-                                  std::string& eng_value) const {
-  if (ref_list_.empty()) {
-    return false;
-  }
-  // First iterate to find the ref
+size_t Cc4Block::ValueIndex(double channel_value) const {
   size_t ref_index = ref_list_.size() - 1;  // Default CC/TX
   for (uint16_t n = 0; n < nof_values_; ++n) {
     if (n >= value_list_.size()) {
@@ -367,6 +363,65 @@ bool Cc4Block::ConvertValueToText(double channel_value,
       break;
     }
   }
+  return ref_index;
+}
+
+size_t Cc4Block::RangeIndex(double channel_value) const {
+  size_t ref_index = ref_list_.size() - 1;  // Default CC/TX
+  for (uint16_t n = 0; n < nof_values_; ++n) {
+    const uint16_t key_min_index = n * 2;
+    const uint16_t key_max_index = key_min_index + 1;
+    if (key_max_index >= value_list_.size()) {
+      break;
+    }
+    const auto key_min = Parameter(key_min_index);
+    const auto key_max = Parameter(key_max_index);
+    if (IsChannelInteger() && channel_value >= key_min &&
+        channel_value <= key_max) {
+      ref_index = n;
+      break;
+    }
+
+    if (IsChannelFloat() && channel_value >= key_min &&
+        channel_value < key_max) {
+      ref_index = n;
+      break;
+    }
+  }
+  return ref_index;
+}
+
+const IChannelConversion* Cc4Block::ReferenceCc(size_t ref_index) const {
+  return ref_index < ref_list_.size()
+             ? dynamic_cast<const IChannelConversion*>(
+                   ref_list_[ref_index].get())
+             : nullptr;
+}
+
+bool Cc4Block::ConvertValueToNumber(double channel_value,
+                                    double& eng_value) const {
+  if (!cc_reference_) {
+    return false;
+  }
+  const auto* cc = ReferenceCc(ValueIndex(channel_value));
+  return cc != nullptr && cc->Convert(channel_value, eng_value);
+}
+
+bool Cc4Block::ConvertValueRangeToNumber(double channel_value,
+                                         double& eng_value) const {
+  if (!cc_reference_) {
+    return false;
+  }
+  const auto* cc = ReferenceCc(RangeIndex(channel_value));
+  return cc != nullptr && cc->Convert(channel_value, eng_value);
+}
+
+bool Cc4Block::ConvertValueToText(double channel_value,
+                                  std::string& eng_value) const {
+  if (ref_list_.empty()) {
+    return false;
+  }
+  const size_t ref_index = ValueIndex(channel_value);
   if (ref_index >= ref_list_.size()) {
     return false;
   }
@@ -397,29 +452,7 @@ bool Cc4Block::ConvertValueRangeToText(double channel_value,
   if (ref_list_.empty()) {
     return false;
   }
-
-  // First iterate to find the ref
-  size_t ref_index = ref_list_.size() - 1;  // Default CC/TX
-  for (uint16_t n = 0; n < nof_values_; ++n) {
-    const uint16_t key_min_index = n * 2;
-    const uint16_t key_max_index = key_min_index + 1;
-    if (key_max_index >= value_list_.size()) {
-      break;
-    }
-    const auto key_min = Parameter(key_min_index);
-    const auto key_max = Parameter(key_max_index);
-    if (IsChannelInteger() && channel_value >= key_min &&
-        channel_value <= key_max) {
-      ref_index = n;
-      break;
-    }
-
-    if (IsChannelFloat() && channel_value >= key_min &&
-        channel_value < key_max) {
-      ref_index = n;
-      break;
-    }
-  }
+  const size_t ref_index = RangeIndex(channel_value);
   if (ref_index >= ref_list_.size()) {
     return false;
   }
@@ -574,6 +607,7 @@ void Cc4Block::CopyFrom(const IChannelConversion& source) {
     SetCcUnit(unit);
 
     ref_list_.clear();
+    cc_reference_ = false;
     for (const auto& source_ref : cc4->ref_list_) {
       if (!source_ref) {
         ref_list_.emplace_back(); // Keeps the index of the next references
@@ -594,6 +628,7 @@ void Cc4Block::CopyFrom(const IChannelConversion& source) {
           cc4_block->Init(*this);
           cc4_block->CopyFrom(*source_cc4);
           ref_list_.emplace_back(std::move(cc4_block));
+          cc_reference_ = true;
         }
       }
     }

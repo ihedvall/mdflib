@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <random>
 #include <sstream>
 
 #include "mdf/fhcomment.h"
@@ -19,6 +20,22 @@
 #include "sortingconfigadapter.h"
 
 using namespace std::filesystem;
+
+namespace {
+
+// Use the file stem with a random suffix and preserve the file extension.
+path RandomTempFile(const path& file) {
+  std::random_device random;
+  std::ostringstream suffix;
+  suffix.imbue(std::locale::classic());
+  suffix << '_' << std::hex << random() << random();
+  path name = file.stem();
+  name += suffix.str();
+  name += file.extension();
+  return temp_directory_path() / name;
+}
+
+}  // namespace
 
 namespace mdf {
 
@@ -114,16 +131,12 @@ void MdfTask::CheckSourceAndDestinationDiff() const {
 void MdfTask::CreateSourceTempFile() {
   try {
     const path source(SourceFile());
-    path temp( temp_directory_path());
-    temp /= source.filename();
-
+    const path temp = RandomTempFile(source);
     if (temp == source) {
       throw std::runtime_error(
         "Cannot create temporary file with same name as source file"
       );
     }
-
-    remove(temp);
     copy(source, temp);
     TempFile(temp.string());
   } catch (const std::exception& err) {
@@ -139,17 +152,12 @@ void MdfTask::CreateSourceTempFile() {
 void MdfTask::CreateDestinationTempFile() {
   try {
     const path dest(DestinationFile());
-    path temp( temp_directory_path());
-    temp /= dest.filename();
-
+    const path temp = RandomTempFile(dest);
     if (temp == dest) {
       throw std::invalid_argument(
 "Cannot create temporary file with same path as the destination file. Path: "
     + DestinationFile() );
     }
-
-    remove(temp);
-
     TempFile(temp.string());
   } catch (const std::exception& err) {
     std::ostringstream oss;

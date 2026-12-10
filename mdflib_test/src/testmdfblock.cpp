@@ -12,6 +12,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <string_view>
 
 using namespace std::filesystem;
@@ -192,6 +193,12 @@ TEST(TestMdfBlock, ReadStrWithPaddingAndTruncation) {
 
   buf.close();
   remove(test_file);
+}
+
+TEST(TestMdfBlock, ReadStrImpossibleLength) {
+  std::stringbuf buf("abc");
+  std::string out_text;
+  EXPECT_THROW(ReadStr(buf, out_text, UINT64_MAX), std::runtime_error);
 }
 
 TEST(TestMdfBlock, Mdf3TextRangeLinearDefault) {

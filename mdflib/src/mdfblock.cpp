@@ -228,9 +228,16 @@ uint64_t WriteBytes(std::streambuf& buffer, uint64_t nof_bytes) {
 }
 
 uint64_t ReadStr(std::streambuf& buffer, std::string &dest, uint64_t size) {
-  dest.resize(static_cast<size_t>(size));
-  dest.resize(static_cast<size_t>(
-      buffer.sgetn(dest.data(), static_cast<std::streamsize>(dest.size()))));
+  try {
+    dest.resize(static_cast<size_t>(size));
+  } catch (const std::exception& err) {
+    MDF_ERROR() << "Failed to allocate a string. Size: " << size
+                << ", Error: " << err.what();
+    throw std::runtime_error("Failed to allocate a string");
+  }
+  const auto count =
+      buffer.sgetn(dest.data(), static_cast<std::streamsize>(dest.size()));
+  dest.resize(static_cast<size_t>(count));
   if (const auto nul = dest.find('\0'); nul != std::string::npos) {
     dest.resize(nul);
   }

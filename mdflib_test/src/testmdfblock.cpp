@@ -171,6 +171,29 @@ TEST(TestMdfBlock, TestEllipseComment) {
   }
 }
 
+TEST(TestMdfBlock, ReadStrWithPaddingAndTruncation) {
+  const std::string test_file = MakeTestFilePath("readstr_single.bin");
+  {
+    std::ofstream out(test_file, std::ios::binary | std::ios::trunc);
+    const char data[13] = {'H', 'e', 'l', 'l', 'o', '\0', 'x', 'x', 'x', 'x',
+                           'a', 'b', 'c'};
+    out.write(data, sizeof(data));
+  }
+
+  std::filebuf buf;
+  ASSERT_TRUE(buf.open(test_file, std::ios::in | std::ios::binary) != nullptr);
+  std::string out_text;
+  EXPECT_EQ(ReadStr(buf, out_text, 10), 10U);
+  EXPECT_EQ(out_text, "Hello");
+
+  // Truncated field at EOF must not append 0xFF bytes.
+  EXPECT_EQ(ReadStr(buf, out_text, 10), 10U);
+  EXPECT_EQ(out_text, "abc");
+
+  buf.close();
+  remove(test_file);
+}
+
 TEST(TestMdfBlock, Mdf3TextRangeLinearDefault) {
   // MDF 3 text range table where the default text holds a
   // linear conversion for all values outside the ranges.

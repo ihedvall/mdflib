@@ -228,22 +228,14 @@ uint64_t WriteBytes(std::streambuf& buffer, uint64_t nof_bytes) {
 }
 
 uint64_t ReadStr(std::streambuf& buffer, std::string &dest, uint64_t size) {
-  std::ostringstream temp;
-  uint64_t ii;
-  for (ii = 0; ii < size; ++ii) {
-    const int input = buffer.sbumpc();
-    if (input == '\0') {
-      ++ii;
-      break;
-    }
-    temp << static_cast<char>(input);
+  dest.resize(static_cast<size_t>(size));
+  dest.resize(static_cast<size_t>(
+      buffer.sgetn(dest.data(), static_cast<std::streamsize>(dest.size()))));
+  if (const auto nul = dest.find('\0'); nul != std::string::npos) {
+    dest.resize(nul);
   }
-    // Correct the file position
-  if (ii < size) {
-    StepFilePosition(buffer, size - ii);
-  }
-  dest = temp.str();
   MdfHelper::Trim(dest);
+  dest.shrink_to_fit();
   return size;
 }
 

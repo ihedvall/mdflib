@@ -1492,4 +1492,77 @@ TEST_F(TestRead, VlsdOffsetBeforeData) {
   EXPECT_TRUE(value.empty());
 }
 
+TEST_F(TestRead, PartialReadSkipsUnusedDzBlocks) {
+  class CountingFileBuf : public std::filebuf {
+   public:
+    uint64_t bytes_read = 0;
+
+   protected:
+    std::streamsize xsgetn(char* s, std::streamsize n) override {
+      const std::streamsize got = std::filebuf::xsgetn(s, n);
+      bytes_read += got > 0 ? static_cast<uint64_t>(got) : 0;
+      return got;
+    }
+  };
+
+  const path mdf_file = temp_directory_path() / "partial_skip_dz.mf4";
+  std::error_code err;
+  std::filesystem::remove(mdf_file, err);
+  constexpr size_t kSamples = 12'000;
+  {
+    auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::MdfConverter);
+    ASSERT_TRUE(writer && writer->Init(mdf_file.string()));
+    writer->CompressData(true);
+    writer->TransposeData(true);
+    auto* group = writer->Header()->CreateDataGroup()->CreateChannelGroup();
+    auto* master = group->CreateChannel("Time");
+    master->Type(ChannelType::Master);
+    master->DataType(ChannelDataType::FloatLe);
+    master->DataBytes(8);
+    master->CalculateMasterTime(false);
+    for (size_t c = 0; c < 100; ++c) {
+      auto* channel = group->CreateChannel("Sig" + std::to_string(c));
+      channel->DataType(ChannelDataType::FloatLe);
+      channel->DataBytes(8);
+    }
+    ASSERT_TRUE(writer->InitMeasurement());
+    const uint64_t start = MdfHelper::NowNs();
+    writer->StartMeasurement(start);
+    for (size_t i = 0; i < kSamples; ++i) {
+      master->SetChannelValue(static_cast<double>(i));
+      writer->SaveSample(*group, start + i);
+    }
+    writer->StopMeasurement(start + kSamples);
+    ASSERT_TRUE(writer->FinalizeMeasurement());
+  }
+
+  auto buf = std::make_shared<CountingFileBuf>();
+  ASSERT_TRUE(buf->open(mdf_file, std::ios::in | std::ios::binary) != nullptr);
+  MdfReader reader(buf);
+  ASSERT_TRUE(reader.ReadEverythingButData());
+  auto* dg = reader.GetDataGroup(0);
+  ASSERT_TRUE(dg != nullptr);
+  auto* cg = dg->ChannelGroups()[0];
+  uint64_t full_bytes = 0;
+  {
+    auto full = CreateChannelObserver(*dg, *cg, *cg->GetChannel("Time"));
+    buf->bytes_read = 0;
+    ASSERT_TRUE(reader.ReadData(*dg));
+    full_bytes = buf->bytes_read;
+  }
+
+  auto obs = CreateChannelObserver(*dg, *cg, *cg->GetChannel("Time"));
+  buf->bytes_read = 0;
+  ASSERT_TRUE(reader.ReadPartialData(*dg, kSamples, kSamples));
+  double val = -1.0;
+  ASSERT_TRUE(obs->GetEngValue(kSamples - 1, val));
+  EXPECT_DOUBLE_EQ(val, static_cast<double>(kSamples - 1));
+  if constexpr (sizeof(size_t) >= sizeof(uint64_t)) {
+    EXPECT_LT(buf->bytes_read, full_bytes / 2);
+  }
+
+  buf->close();
+  std::filesystem::remove(mdf_file, err);
+}
+
 }  // namespace mdf::test

@@ -197,7 +197,17 @@ bool ReadCache::ParseRangeRecord(DgRange& range) {
       const size_t record_size = channel_group->NofDataBytes()
                                  + channel_group->NofInvalidBytes();
       // Normal fixed length records
-      if (!cg_range->IsUsed() ||
+      if (sizeof(size_t) >= sizeof(uint64_t) &&
+          dg4_block_->RecordIdSize() == 0 && cg_range->IsUsed() &&
+          next_sample < range.MinSample()) {
+        // Sorted data group on 64-bit builds, skip all samples before the
+        // range at once
+        const size_t skip_samples = range.MinSample() - next_sample;
+        SkipBytes(skip_samples * record_size);
+        for (size_t i = 0; i < skip_samples; ++i) {
+          channel_group->IncrementSample();
+        }
+      } else if (!cg_range->IsUsed() ||
           next_sample < range.MinSample() ||
           next_sample > range.MaxSample() ) {
         // Skip this sample

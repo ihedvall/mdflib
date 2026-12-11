@@ -8,7 +8,10 @@
 
 #include <gtest/gtest.h>
 #include <mdf/mdfwriter.h>
+#include "mdf/ichannelgroup.h"
+#include "mdf/idatagroup.h"
 #include "mdf/mdffactory.h"
+#include "mdf/mdfreader.h"
 
 using namespace std::filesystem;
 
@@ -33,6 +36,36 @@ namespace {
 }
 
 namespace mdf::test {
+TEST(MdfWriter, StopMeasurementDiscardsSamplesAfterStopTime) {
+  const std::string test_file = CreateTestFile("mdfwriter_stop_time.mf4");
+  constexpr uint64_t start = 1'700'000'000'000'000'000ULL;
+  {
+    auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf4Basic);
+    ASSERT_TRUE(writer && writer->Init(test_file));
+    writer->CompressData(false);
+    writer->SavePeriodic(false);
+    auto* cg = writer->Header()->CreateDataGroup()->CreateChannelGroup();
+    auto* master = cg->CreateChannel("Time");
+    master->Type(ChannelType::Master);
+    master->Sync(ChannelSyncType::Time);
+    master->DataType(ChannelDataType::FloatLe);
+    master->DataBytes(8);
+    ASSERT_TRUE(writer->InitMeasurement());
+    writer->StartMeasurement(start);
+    for (uint64_t i = 0; i < 5; ++i) {
+      writer->SaveSample(*cg, start + i * 1'000'000ULL);
+    }
+    writer->StopMeasurement(start + 2'000'000ULL);
+    ASSERT_TRUE(writer->FinalizeMeasurement());
+  }
+  MdfReader reader(test_file);
+  ASSERT_TRUE(reader.ReadEverythingButData());
+  const auto* dg = reader.GetDataGroup(0);
+  ASSERT_NE(dg, nullptr);
+  ASSERT_FALSE(dg->ChannelGroups().empty());
+  EXPECT_EQ(dg->ChannelGroups().front()->NofSamples(), 3U);
+}
+
 TEST(MdfWriter, TestProperties) {
   auto writer = MdfFactory::CreateMdfWriter(
     MdfWriterType::MdfConverter);

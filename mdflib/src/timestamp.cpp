@@ -220,7 +220,7 @@ void UtcTimestamp::FromIsoDateTime(const std::string &date_time) {
         case DateState::MilliSecond:
           if (input == '.') {
             state = DateState::MilliSecond;
-          } else if (std::isdigit(input) && minute.str().size() < 9) {
+          } else if (std::isdigit(input) && millisecond.str().size() < 9) {
             millisecond << input;
           } else if (input == 'Z') {
             utc = true;
@@ -324,14 +324,11 @@ void UtcTimestamp::FromIsoDateTime(const std::string &date_time) {
 
     utc_timestamp_ = utc_time;
     utc_timestamp_ *= 1'000'000'000;  // Now ns
-    if (millisecond.str().empty()) {
-      return;
-    } else if (millisecond.str().size() <= 3) {
-      utc_timestamp_ += std::stoull(millisecond.str()) * 1'000'000;
-    } else if (millisecond.str().size() <= 6) {
-      utc_timestamp_ += std::stoull(millisecond.str()) * 1'000;
-    } else {
-      utc_timestamp_ += std::stoull(millisecond.str());
+    // The fraction is read as nanoseconds, so ".5" becomes 500000000
+    std::string fraction = millisecond.str();
+    if (!fraction.empty()) {
+      fraction.resize(9, '0');
+      utc_timestamp_ += std::stoull(fraction);
     }
   } catch (const std::exception& err) {
     MDF_ERROR() << "Invalid cast: " << err.what();

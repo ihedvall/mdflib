@@ -210,6 +210,14 @@ TEST_F(TestTimestamp, IsoTime) {
 
   now2.FromIsoDateTime("1970-01-02 00:00:00+01:00");
   EXPECT_EQ(now2.GetUtcTimeNs() / 1'000'000'000, 23*3600);
+
+  // Fractional seconds of any length are decimal fractions
+  UtcTimestamp frac("1970-01-01T00:00:01.5Z");
+  EXPECT_EQ(frac.GetUtcTimeNs(), 1'500'000'000ULL);
+  frac.FromIsoDateTime("1970-01-01T00:00:01.1234567Z");
+  EXPECT_EQ(frac.GetUtcTimeNs(), 1'123'456'700ULL);
+  frac.FromIsoDateTime("1970-01-01T00:00:01.1234567899Z");
+  EXPECT_EQ(frac.GetUtcTimeNs(), 1'123'456'789ULL);
 }
 
 TEST_F(TestTimestamp, Mdf3TimeStamp) {

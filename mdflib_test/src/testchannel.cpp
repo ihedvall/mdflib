@@ -4,6 +4,7 @@
  */
 
 #include <gtest/gtest.h>
+#include "cg4block.h"
 #include "cn4block.h"
 #include "mdf/cncomment.h"
 #include <string_view>
@@ -388,6 +389,49 @@ TEST(Cn4Block, TestUnsignedBe) {
     std::cout << "Value[" << bit_count << "]: " << simple_value << "/"
               << (simple_valid ? "True" : "False") << std::endl;
   }
+}
+
+TEST(Cn4Block, SetUnsignedBeBoundsCheck) {
+  Cg4Block group;
+  auto* channel = group.CreateChannel();
+  channel->DataType(ChannelDataType::UnsignedIntegerBe);
+  channel->DataBytes(4);
+  channel->Flags(CnFlag::InvalidValid);
+  group.PrepareForWriting();
+  auto& buffer = group.SampleBuffer();
+  buffer.reserve(buffer.size() + 16);  // keeps a write behind the buffer in memory
+  ASSERT_EQ(buffer.size(), 5u);  // 4 data bytes and 1 invalidation byte
+
+  // Element 1 starts at byte 4 and needs 4 bytes, behind the 5-byte buffer
+  channel->SetChannelValue(0x55667788u, true, 1);
+  EXPECT_EQ(buffer[4], 0x02);
+}
+
+TEST(Cn4Block, SetTextAndByteArrayBoundsCheck) {
+  Cg4Block group;
+  auto* channel = group.CreateChannel();
+  channel->DataType(ChannelDataType::StringAscii);
+  channel->DataBytes(4);
+  channel->Flags(CnFlag::InvalidValid);
+
+  // The sample buffer is not sized yet
+  channel->SetChannelValue(std::string("abc"), true);
+  channel->DataType(ChannelDataType::ByteArray);
+  channel->SetChannelValue(std::vector<uint8_t>{1, 2, 3, 4}, true);
+
+  group.PrepareForWriting();
+  auto& buffer = group.SampleBuffer();
+  buffer.reserve(buffer.size() + 16);
+  ASSERT_EQ(buffer.size(), 5u);
+
+  // Offset 3 with 4 data bytes ends behind the 5-byte buffer
+  channel->ByteOffset(3);
+  channel->SetChannelValue(std::vector<uint8_t>{0xAA, 0xBB, 0xCC, 0xDD}, true);
+  EXPECT_EQ(buffer[4], 0x01);
+  buffer[4] = 0;
+  channel->DataType(ChannelDataType::StringAscii);
+  channel->SetChannelValue(std::string("abcd"), true);
+  EXPECT_EQ(buffer[4], 0x01);
 }
 
 TEST(Cn4Block, TestSignedBe) {

@@ -376,7 +376,7 @@ void IChannel::SetUnsignedValueBe(uint64_t value, bool valid, uint64_t array_ind
   }
   const auto bytes = static_cast<size_t>(DataBytes());
   const auto max_bytes = ByteOffset() +
-                         (bytes * array_index);
+                         (bytes * (array_index + 1));
   if (max_bytes > buffer.size()) {
     SetValid(false, array_index);
     return;
@@ -591,13 +591,17 @@ void IChannel::SetFloatValueBe(double value, bool valid, uint64_t array_index) {
 }
 
 void IChannel::SetTextValue(const std::string &value, bool valid) {
-  SetValid(valid,0);
   auto &buffer = SampleBuffer();
+  if (buffer.empty()) {
+    MDF_ERROR() << "Sample buffer not sized. Invalid use of function.";
+    return; // Invalid use of function
+  }
   const size_t bytes = BitCount() / 8;
-  if (bytes == 0) {
+  if (bytes == 0 || ByteOffset() + bytes > buffer.size()) {
     SetValid(false,0);
     return;
   }
+  SetValid(valid,0);
   // The string shall be null terminated
   memset(buffer.data() + ByteOffset(), '\0', bytes);
   if (value.size() < bytes) {
@@ -608,13 +612,17 @@ void IChannel::SetTextValue(const std::string &value, bool valid) {
 }
 
 void IChannel::SetByteArray(const std::vector<uint8_t> &value, bool valid) {
-  SetValid(valid,0);
   auto &buffer = SampleBuffer();
+  if (buffer.empty()) {
+    MDF_ERROR() << "Sample buffer not sized. Invalid use of function.";
+    return; // Invalid use of function
+  }
   const size_t bytes = BitCount() / 8;
-  if (bytes == 0) {
+  if (bytes == 0 || ByteOffset() + bytes > buffer.size()) {
     SetValid(false, 0);
     return;
   }
+  SetValid(valid,0);
   // The string shall be null terminated
   memset(buffer.data() + ByteOffset(), '\0', bytes);
   if (value.size() <= bytes) {

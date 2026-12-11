@@ -355,7 +355,7 @@ void cpp_example() {
       tick_time += 1'000'000;
     }
     std::cout << "Stop measure" << std::endl;
-    Writer.StopMeasurement(1100000000);
+    Writer.StopMeasurement(tick_time);
     Writer.FinalizeMeasurement();
   }
 
@@ -418,7 +418,7 @@ void cpp_example() {
       tick_time += 1'000'000;
     }
     std::cout << "Stop measure" << std::endl;
-    Writer.StopMeasurement(1100000000);
+    Writer.StopMeasurement(tick_time);
     Writer.FinalizeMeasurement();
   }
 

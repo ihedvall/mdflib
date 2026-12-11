@@ -332,9 +332,10 @@ void MdfWriter::StartMeasurement(ITimestamp &start_time) {
 }
 
 void MdfWriter::StopMeasurement(uint64_t stop_time) {
+  // The cache writes the last samples on exit and drops those after stop_time_
+  stop_time_ = stop_time;
   ExitWriteCache();
   write_state_ = WriteState::StopMeas;
-  stop_time_ = stop_time;
   NotifySample();
 }
 

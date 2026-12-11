@@ -122,7 +122,7 @@ int main() {
         std::move(rec));
     }
 
-    writer->StopMeasurement(start_time + 10'000'000ULL);
+    writer->StopMeasurement(start_time + samples * 1'000'000ULL);
     if (!writer->FinalizeMeasurement()) {
       std::cerr << "FinalizeMeasurement failed\n";
       return 5;

@@ -7,6 +7,7 @@
 #include <iostream>
 
 #include <gtest/gtest.h>
+#include "samplequeue.h"
 #include <mdf/mdfwriter.h>
 #include "mdf/ichannelgroup.h"
 #include "mdf/idatagroup.h"
@@ -115,6 +116,35 @@ TEST(MdfWriter, TestProperties) {
   EXPECT_TRUE(writer->Header() != nullptr);
 
 
+}
+
+TEST(MdfWriter, SampleQueuePopSampleUpdatesSize) {
+  struct TestQueue : detail::SampleQueue {
+    using SampleQueue::SampleQueue;
+    using SampleQueue::AddSample;
+    using SampleQueue::IsEmpty;
+    using SampleQueue::PopSample;
+  };
+  auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf4Basic);
+  ASSERT_TRUE(writer);
+  ASSERT_TRUE(writer->Init(CreateTestFile("samplequeue_pop.mf4")));
+  auto* dg = writer->CreateDataGroup();
+  ASSERT_NE(dg, nullptr);
+  TestQueue queue(*writer, *dg);
+
+  constexpr size_t kCount = 128;
+  for (size_t i = 0; i < kCount; ++i) {
+    SampleRecord rec;
+    rec.timestamp = i;
+    rec.record_buffer.assign(64, static_cast<uint8_t>(i));
+    rec.vlsd_buffer.assign(16, 1);
+    queue.AddSample(std::move(rec));
+  }
+  for (size_t i = 0; i < kCount; ++i) {
+    queue.PopSample();
+  }
+  EXPECT_TRUE(queue.IsEmpty());
+  EXPECT_EQ(queue.QueueSize(), 0U);
 }
 
 }

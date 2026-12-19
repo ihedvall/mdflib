@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: MIT
  */
 // ReSharper disable CppMemberFunctionMayBeConst
+#include "mdfdocument.h"
+
 #include <sstream>
 #include <cstdint>
 #include <filesystem>
@@ -25,7 +27,7 @@
 
 #include "mdf3file.h"
 #include "mdf4file.h"
-#include "mdfdocument.h"
+
 #include "windowid.h"
 #include "mdfviewer.h"
 
@@ -66,7 +68,7 @@ std::string CreateCsvFile(const mdf::ChannelObserverList& list) {
   const auto& app = wxGetApp();
   std::string csv_file;
   try {
-    std::filesystem::path temp_file(app.GetMyTempDir());
+    path temp_file(app.GetMyTempDir());
     const auto unique  = boost::filesystem::unique_path();
     temp_file.append(unique.string());
     temp_file.replace_extension(".csv");
@@ -165,15 +167,17 @@ wxIMPLEMENT_DYNAMIC_CLASS(MdfDocument, wxDocument) // NOLINT
 wxBEGIN_EVENT_TABLE(MdfDocument, wxDocument) // NOLINT
   EVT_UPDATE_UI(kIdSaveAttachment, MdfDocument::OnUpdateSaveAttachment)
   EVT_MENU(kIdSaveAttachment, MdfDocument::OnSaveAttachment)
-  EVT_UPDATE_UI(kIdShowGroupData, MdfDocument::OnUpdateShowGroupData)
-  EVT_MENU(kIdShowGroupData, MdfDocument::OnShowGroupData)
-  EVT_UPDATE_UI(kIdShowChannelData, MdfDocument::OnUpdateShowChannelData)
-  EVT_MENU(kIdShowChannelData, MdfDocument::OnShowChannelData)
+  // EVT_UPDATE_UI(kIdShowGroupData, MdfDocument::OnUpdateShowGroupData)
+  // EVT_MENU(kIdShowGroupData, MdfDocument::OnShowGroupData)
+  // EVT_UPDATE_UI(kIdShowChannelData, MdfDocument::OnUpdateShowChannelData)
+  // EVT_MENU(kIdShowChannelData, MdfDocument::OnShowChannelData)
   EVT_UPDATE_UI(kIdShowSrData, MdfDocument::OnUpdateShowSrData)
   EVT_MENU(kIdShowSrData, MdfDocument::OnShowSrData)
-  EVT_UPDATE_UI(kIdPlotChannelData, MdfDocument::OnUpdatePlotChannelData)
-  EVT_MENU(kIdPlotChannelData, MdfDocument::OnPlotChannelData)
+  // EVT_UPDATE_UI(kIdPlotChannelData, MdfDocument::OnUpdatePlotChannelData)
+  // EVT_MENU(kIdPlotChannelData, MdfDocument::OnPlotChannelData)
   EVT_MENU(kIdAddLinePlot, MdfDocument::OnAddLinePlot)
+  EVT_MENU(kIdAddAlphaNumeric, MdfDocument::OnAddAlphaNumeric)
+  EVT_MENU(kIdAddDataGrid, MdfDocument::OnAddDataGrid)
 wxEND_EVENT_TABLE()
 
 MdfDocument::MdfDocument()
@@ -394,11 +398,8 @@ bool MdfDocument::DoOpenDocument(const wxString& file) {
     }
     original_configuration_ = configuration_;
 
-    // Add MDF readers to eac data file
-    const FileList& file_list = configuration_.GetDataFiles();
-    for (const std::wstring& filename : file_list) {
-      AddMdfFile(filename, true);
-    }
+    RestoreConfiguration();
+
   } catch (const std::exception& error) {
     LOG_ERROR() << "Error opening document. Error: " << error.what()
       << " .File: " << file;
@@ -473,7 +474,7 @@ void MdfDocument::OnUpdateSaveAttachment(wxUpdateUIEvent &event) {
   }
   event.Enable(block->BlockType() == "AT");
 }
-
+/*
 void MdfDocument::OnShowGroupData(wxCommandEvent &) {
   const ConfigData& data = GetLastConfigData();
   const int64_t block_index = data.BlockIndex();
@@ -702,7 +703,7 @@ void MdfDocument::OnUpdateShowChannelData(wxUpdateUIEvent &event) {
     event.Enable(true);
   }
 }
-
+*/
 void MdfDocument::OnShowSrData(wxCommandEvent &) {
   const ConfigData& data = GetLastConfigData();
   const int64_t block_index = data.BlockIndex();
@@ -791,7 +792,7 @@ void MdfDocument::OnUpdateShowSrData(wxUpdateUIEvent &event) {
     event.Enable(true);
   }
 }
-
+/*
 void MdfDocument::OnPlotChannelData(wxCommandEvent &) {
   auto& app = wxGetApp();
   if (app.GnuPlot().empty()) {
@@ -920,28 +921,82 @@ void MdfDocument::OnUpdatePlotChannelData(wxUpdateUIEvent &event) {
   }
   event.Enable(true);
 }
-
+*/
 void MdfDocument::OnModifyTimer(wxTimerEvent&) {
   Modify(configuration_ != original_configuration_);
 }
 
 void MdfDocument::OnAddLinePlot(wxCommandEvent&) {
-  DisplayWindow* display_window = GetDisplayWindow();
-  if (display_window == nullptr) {
-    return;
+  if (DisplayWindow* display_window = GetDisplayWindow();
+     display_window != nullptr) {
+    Layer layer;
+    layer.SetName(configuration_.CreateUniqueLayerName());
+
+    layer.SetDescription("Line plot display");
+    layer.SetUtcBaseTime(0);
+    layer.SetLayoutType(LayoutType::kLinePlotLayout);
+
+    Layer& line_plot = configuration_.AddLayer(layer);
+
+
+    display_window->AddLinePlot(line_plot);
+    if (ConfigWindow* config_window = GetConfigWindow();
+        config_window != nullptr) {
+      config_window->RedrawTree();
+    }
+
   }
-  display_window->AddLinePlot();
+}
+
+void MdfDocument::OnAddAlphaNumeric(wxCommandEvent&) {
+
+  if (DisplayWindow* display_window = GetDisplayWindow();
+      display_window != nullptr) {
+    Layer layer;
+    layer.SetName(configuration_.CreateUniqueLayerName());
+
+    layer.SetDescription("Alpha numeric display");
+    layer.SetUtcBaseTime(0);
+    layer.SetLayoutType(LayoutType::kAlphaNumericLayout);
+
+    Layer& alpha_numeric = configuration_.AddLayer(layer);
+    display_window->AddAlphaNumeric(alpha_numeric);
+    if (ConfigWindow* config_window = GetConfigWindow();
+        config_window != nullptr) {
+      config_window->RedrawTree();
+    }
+  }
+}
+
+void MdfDocument::OnAddDataGrid(wxCommandEvent& ) {
+  if (DisplayWindow* display_window = GetDisplayWindow();
+   display_window != nullptr) {
+    Layer layer;
+    layer.SetName(configuration_.CreateUniqueLayerName());
+
+    layer.SetDescription("Data grid display");
+    layer.SetUtcBaseTime(0);
+    layer.SetLayoutType(LayoutType::kDataGridLayout);
+
+    Layer& data_grid = configuration_.AddLayer(layer);
+    display_window->AddDataGrid(data_grid);
+    if (ConfigWindow* config_window = GetConfigWindow();
+        config_window != nullptr) {
+      config_window->RedrawTree();
+    }
+  }
 }
 
 void MdfDocument::OnSampleUpdate(wxCommandEvent& event) {
   // Update the sample data values in all layers.
-  MDF_DEBUG() << "OnSampleUpdate " <<
-    (std::this_thread::get_id() == main_thread_id_ ? "Main thread": "Other thread") ;
+  [[maybe_unused]] wxBusyCursor busy_cursor;
+  MDF_DEBUG() << "OnSampleUpdate Begin" ;
 
   Configuration& config = GetConfiguration();
   auto& layers = config.GetLayers();
   for (auto& layer : layers) {
     // const size_t page = layer.GetIndex();
+    MDF_DEBUG() << "OnSampleUpdate Add Signals Begin";
     auto& layer_signals = layer.GetSignals();
     for (Signal& layer_signal : layer_signals) {
 
@@ -958,12 +1013,230 @@ void MdfDocument::OnSampleUpdate(wxCommandEvent& event) {
       AddSignalValues(layer_signal, *mdf_signal);
 
     }
-    auto* event1 = new wxCommandEvent(PROJECT_CHANGED);
-    layer.QueueEvent(event1);
+    MDF_DEBUG() << "OnSampleUpdate Add Signals End";
+
+    MDF_DEBUG() << "OnSampleUpdate Process Event Begin";
+    wxCommandEvent event1(PROJECT_CHANGED);
+    layer.ProcessEventLocally(event1);
+    MDF_DEBUG() << "OnSampleUpdate Process Event End";
+  }
+  MDF_DEBUG() << "OnSampleUpdate End";
+}
+
+void MdfDocument::RestoreConfiguration() {
+  DisplayWindow* display_window = GetDisplayWindow();
+  if (display_window == nullptr) {
+    return;
+  }
+  // Add MDF readers to each data file
+  const FileList& file_list = configuration_.GetDataFiles();
+  for (const std::wstring& filename : file_list) {
+    AddMdfFile(filename, true);
+  }
+
+  // Todo: Add all DBC files
+  // The ISignal list should be complete now.
+  // Its time to assign Layers Signals to its ISignal/IChannel object and
+  // set the ISignal::Active property so data is fetched.
+  // Restore layer windows as well as its ISignal::Active property.
+  RestoreLayerSignals();
+  LayerList& layer_list = configuration_.GetLayers();
+  size_t first_layer = 0;
+  for (Layer& layer : layer_list) {
+    if (first_layer == 0) {
+      first_layer = layer.GetIndex();
+    }
+    switch (layer.GetLayoutType()) {
+      case LayoutType::kLinePlotLayout:
+        display_window->AddLinePlot(layer);
+        break;
+
+      case LayoutType::kAlphaNumericLayout:
+        display_window->AddAlphaNumeric(layer);
+        break;
+
+      case LayoutType::kDataGridLayout:
+        display_window->AddDataGrid(layer);
+        break;
+
+      default:
+        break;
+    }
+  }
+
+  if (first_layer != 0) {
+    display_window->SelectLayer(first_layer);
+  }
+
+}
+void MdfDocument::RestoreLayerSignals() {
+  SignalList mdf_signals = GetSignalList();
+  for (ISignal* mdf_signal : mdf_signals) {
+    if (mdf_signal == nullptr) {
+      continue;
+    }
+    const std::string& name = mdf_signal->Name();
+    const std::string source = mdf_signal->Source();
+    auto* channel = const_cast<IChannel*>(mdf_signal->Channel());
+    if (channel == nullptr) {
+      continue;
+    }
+    LayerList& layer_list = configuration_.GetLayers();
+    for (Layer& layer : layer_list) {
+      long index = layer.GetSignalByName(name, source);
+      if (index < 0) {
+        continue;
+      }
+      Signal* layer_signal = layer.GetSignalByRow(index);
+      if (layer_signal == nullptr) {
+        continue;
+      }
+      if (layer_signal->GetUserObject<IChannel>() != nullptr) {
+        continue;
+      }
+      mdf_signal->SetActive(true);
+      RestoreSignal(*mdf_signal, *layer_signal);
+      layer_signal->SetUserObject(channel);
+    }
+  }
+}
+
+void MdfDocument::RestoreSignal(const ISignal& mdf_signal,
+                                Signal& layer_signal) {
+  IChannel* channel = const_cast<IChannel*>(mdf_signal.Channel());
+  if (channel == nullptr) {
+
+  }
+  SignalValueType type = ChannelDataTypeToSignalValueType(*channel);
+  layer_signal.SetType(type);
+  layer_signal.SetUserObject(channel);
+  std::string name = channel->DisplayName();
+  if (name.empty()) {
+    name = channel->Name();
+  }
+  layer_signal.SetName(name);
+  layer_signal.SetDescription(mdf_signal.Description());
+  layer_signal.SetUnit(mdf_signal.Unit());
+  layer_signal.SetSource(mdf_signal.Source());
+  layer_signal.SetMin(mdf_signal.Min());
+  layer_signal.SetMax(mdf_signal.Max());
+  if (const auto limit = channel->Limit();
+      limit.has_value()) {
+    layer_signal.SetHighWarning(limit.value().second);
+  }
+  const IChannelConversion* conversion = channel->ChannelConversion();
+  if (conversion != nullptr) {
+        // Todo: Fix enumerate handling
+  }
+  if (conversion != nullptr && conversion->IsDecimalUsed()) {
+    layer_signal.SetPrecision(conversion->Decimals());
+  } else if (channel->IsDecimalUsed()) {
+    layer_signal.SetPrecision(channel->Decimals());
+  }
+
+  const ISignal* master = mdf_signal.GetMaster();
+  if (master != nullptr) {
+    layer_signal.SetMasterName(master->Name());
+    layer_signal.SetMasterSource(master->Source());
+  }
+
+  if (master == &mdf_signal) {
+    layer_signal.SetMaster(true);
+  }
+}
+
+void MdfDocument::UpdateDisplayWindow() const {
+  SignalList selected_signals = GetSelectedSignalList();
+  for (ISignal* signal : selected_signals) {
+    if (signal == nullptr) {
+      continue;
+    }
+    signal->SetActive(true);
+    ISignal* master = signal->GetMaster();
+    if (master != nullptr) {
+      master->SetSelected(true);
+      master->SetActive(true);
+    }
+  }
+  if (const DisplayWindow* display_window = GetDisplayWindow();
+      display_window != nullptr) {
+    display_window->AddSelectedSignals();
   }
 
 }
 
+void MdfDocument::ClearSelection() const {
+  SignalList signals = GetSignalList();
+  for (ISignal* signal : signals) {
+    if (signal == nullptr) {
+      continue;
+    }
+    signal->SetSelected(false);
+  }
+}
+
+void MdfDocument::SelectBlockSignals(const MdfBlock& block) {
+  if (block.BlockType() == "DG") {
+    const auto* data_group = dynamic_cast<const IDataGroup*>(&block);
+    if (data_group == nullptr) {
+      return;
+    }
+    const auto channel_groups = data_group->ChannelGroups();
+    if (channel_groups.size() != 1) {
+      return;
+    }
+    ClearSelection();
+    for (const auto& channel_group : channel_groups) {
+      if (channel_group == nullptr) {
+        continue;
+      }
+      auto channel_list = channel_group->Channels();
+      for (const auto& channel : channel_list) {
+        if (channel == nullptr) {
+          continue;
+        }
+        ISignal* signal = reader_thread_.GetSignal(channel);
+        if (signal == nullptr) {
+          continue;
+        }
+        signal->SetSelected(true);
+        signal->SetActive(true);
+      }
+    }
+  } else if (block.BlockType() == "CG") {
+    const auto* channel_group = dynamic_cast<const IChannelGroup*>(&block);
+    if (channel_group == nullptr) {
+      return;
+    }
+    auto channel_list = channel_group->Channels();
+    if (channel_list.empty()) {
+      return;
+    }
+    ClearSelection();
+    for (const auto& channel : channel_list) {
+      if (channel == nullptr) {
+        continue;
+      }
+      ISignal* signal = reader_thread_.GetSignal(channel);
+      if (signal == nullptr) {
+        continue;
+      }
+      signal->SetSelected(true);
+      signal->SetActive(true);
+    }
+  } else if (block.BlockType() == "CN") {
+    const auto* channel = dynamic_cast<const IChannel*>(&block);
+    if (channel == nullptr) {
+      return;
+    }
+    ISignal* signal = reader_thread_.GetSignal(channel);
+    if (signal == nullptr) {
+      return;
+    }
+    signal->SetSelected(true);
+    signal->SetActive(true);
+ }
+}
 
 void MdfDocument::AddSignalValues(Signal& layer_signal,
                                     const ISignal& mdf_signal) {
@@ -1008,14 +1281,14 @@ void MdfDocument::AddSignalValues(Signal& layer_signal,
         break;
       }
 
-      case SignalValueType::kUint: {
+      case SignalValueType::kUInt: {
         std::vector<uint64_t> y_values;
         y_valid_list = value_observer->GetEngSamples(y_values);
         signal_values.AttachValues(y_values, x_values,
           y_valid_list);
         break;
       }
-/*
+
       case SignalValueType::kString: {
         std::vector<std::string> y_values;
         y_valid_list = value_observer->GetEngSamples(y_values);
@@ -1031,7 +1304,7 @@ void MdfDocument::AddSignalValues(Signal& layer_signal,
           y_valid_list);
         break;
       }
-*/
+
       case SignalValueType::kFloat:
       default: {
         std::vector<double> y_values;
@@ -1045,6 +1318,85 @@ void MdfDocument::AddSignalValues(Signal& layer_signal,
     MDF_ERROR() << "Failed to add signal values. Error: " << err.what();
   }
 
+}
+
+SignalValueType MdfDocument::ChannelDataTypeToSignalValueType(
+                                const IChannel& channel) {
+
+  const ChannelDataType channeL_data_type = channel.DataType();
+  const IChannelConversion* channel_conversion = channel.ChannelConversion();
+  bool cc_float = true;
+  bool cc_string = false;
+  if (channel_conversion != nullptr) {
+    switch (channel_conversion->Type()) {
+      case ConversionType::NoConversion:;
+        cc_float = false;
+        break;
+
+      case ConversionType::Linear:
+        if (channel_conversion->Parameter(0) == 0.0 &&
+            channel_conversion->Parameter(1) == 1.0) {
+          cc_float = false;
+        }
+        break;
+
+      case ConversionType::ValueToText:
+      case ConversionType::ValueRangeToText:
+        cc_string = true;
+        break;
+
+      default:
+        break;
+    }
+  }
+
+  switch (channeL_data_type) {
+    case ChannelDataType::UnsignedIntegerLe:
+    case ChannelDataType::UnsignedIntegerBe:
+      if (cc_float) {
+        return SignalValueType::kFloat;
+      }
+      if (cc_string) {
+        return SignalValueType::kString;
+      }
+      return SignalValueType::kUInt;
+
+    case ChannelDataType::CanOpenDate:
+    case ChannelDataType::CanOpenTime:
+      return SignalValueType::kUInt;
+
+    case ChannelDataType::SignedIntegerLe:
+    case ChannelDataType::SignedIntegerBe:
+      if (cc_float) {
+        return SignalValueType::kFloat;
+      }
+      if (cc_string) {
+        return SignalValueType::kString;
+      }
+      return SignalValueType::kInt;
+
+    case ChannelDataType::FloatLe:
+    case ChannelDataType::FloatBe:
+      if (cc_string) {
+        return SignalValueType::kString;
+      }
+      return SignalValueType::kFloat;
+
+    case ChannelDataType::StringAscii:
+    case ChannelDataType::StringUTF8:
+    case ChannelDataType::StringUTF16Le:
+    case ChannelDataType::StringUTF16Be:
+      return SignalValueType::kString;
+
+    case ChannelDataType::ByteArray:
+    case ChannelDataType::MimeSample:
+    case ChannelDataType::MimeStream:
+      return SignalValueType::kByteArray;
+
+    default:
+      break;
+  }
+  return SignalValueType::kUndefined;
 }
 
 } // namespace mdf::viewer

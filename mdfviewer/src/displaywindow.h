@@ -4,7 +4,7 @@
  */
 #pragma once
 
-#include <wx/notebook.h>
+#include <wx/aui/auibook.h>
 #include <wx/bmpbndl.h>
 #include <wx/vector.h>
 
@@ -22,8 +22,14 @@ public:
   DisplayWindow(wxWindow* parent, wxWindowID id);
   [[nodiscard]] MdfDocument* GetDoc() const;
   void Redraw() const;
-  void AddLinePlot();
+  void AddLinePlot(plot::Layer& lineplot);
+  void AddAlphaNumeric(plot::Layer& alpha_numeric);
+  void AddDataGrid(plot::Layer& data_grid);
+  void DeleteLayer(size_t layer_index);
   void AddSelectedSignals() const;
+  void SelectLayer(size_t layer_index);
+  void ChangePageTitle(size_t layer_index);
+
 private:
   wxVector<wxBitmapBundle> image_list_;
   InfoWindow* info_window_ = nullptr;

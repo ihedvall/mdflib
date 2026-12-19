@@ -13,11 +13,16 @@
 
 namespace mdf {
 
+enum class SignalDataSource : int {
+  kMdf = 0,
+  kDbc = 1,
+  kA2l = 2,
+};
+
 class MdfReader;
 class IDataGroup;
 class IChannelGroup;
 class IChannel;
-
 
 class ISignal {
 public:
@@ -30,13 +35,13 @@ public:
   virtual void SetActive(bool active) = 0;
   [[nodiscard]] bool IsActive() const { return active_; }
 
-  [[nodiscard]] virtual bool IsArray() const = 0;
-
+  [[nodiscard]] virtual bool IsArrayValue() const = 0;
+  [[nodiscard]] virtual bool IsBusValue() const = 0;
   virtual void SetHaveData(bool have_data) = 0;
   [[nodiscard]] bool HaveData() const { return have_data_; }
 
   [[nodiscard]] const std::string& Name() const { return name_; }
-
+  [[nodiscard]] virtual SignalDataSource DataSource() const = 0;
   [[nodiscard]] virtual std::string Description() const = 0;
   [[nodiscard]] virtual std::string Unit() const = 0;
   [[nodiscard]] virtual size_t NofSamples() const = 0;

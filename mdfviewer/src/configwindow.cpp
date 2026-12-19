@@ -13,6 +13,8 @@
 
 #include <wx/sizer.h>
 
+#include <plot/projectdialog.h>
+
 #include "mdf/mdflogstream.h"
 
 #include "configdata.h"
@@ -63,6 +65,8 @@ namespace {
 #include "img/settings.cpp"
 #include "img/si_block.cpp"
 #include "img/sr_block.cpp"
+#include "img/alpha16.cpp"
+#include "img/cell16.cpp"
 
 #include "img/resources32.cpp"
 #include "img/resources24.cpp"
@@ -107,6 +111,8 @@ constexpr int kBmpRdBlock = 30;
 constexpr int kBmpSdBlock = 31;
 constexpr int kBmpSiBlock = 32;
 constexpr int kBmpSrBlock = 33;
+constexpr int kBmpAlphaNumeric = 34;
+constexpr int kBmpDataGrid = 35;
 
 constexpr int kBmpResources = 0;
 constexpr int kBmpVariables = 1;
@@ -128,12 +134,13 @@ wxString CreateBlockText(const MdfBlock& block) {
   }
   return wxString::FromUTF8(block_string.str());
 }
+
 }
 
 namespace mdf::viewer {
 
 ConfigWindow::ConfigWindow(wxWindow* parent, wxWindowID id)
-  : wxNotebook(parent, id) {
+  : wxNotebook(parent, id, wxDefaultPosition, wxDefaultSize, wxAUI_NB_TOP) {
   CreateImageList();
   SetImages(notebook_images_);
 
@@ -152,8 +159,20 @@ ConfigWindow::ConfigWindow(wxWindow* parent, wxWindowID id)
     this);
   tree_->Bind(wxEVT_TREE_ITEM_RIGHT_CLICK, &ConfigWindow::OnRightClick,
     this);
-  Bind(wxEVT_NOTEBOOK_PAGE_CHANGED, &ConfigWindow::OnNotebookPageChanged,
+  tree_->Bind(wxEVT_TREE_ITEM_ACTIVATED, &ConfigWindow::OnItemActivated,
     this);
+  Bind(wxEVT_AUINOTEBOOK_PAGE_CHANGED, &ConfigWindow::OnNotebookPageChanged,
+    this);
+  Bind(wxEVT_MENU, &ConfigWindow::OnAddLinePlot,
+    this, kIdAddLinePlot);
+  Bind(wxEVT_MENU, &ConfigWindow::OnAddAlphaNumeric,
+    this, kIdAddAlphaNumeric);
+  Bind(wxEVT_MENU, &ConfigWindow::OnAddDataGrid,
+    this, kIdAddDataGrid);
+  Bind(wxEVT_MENU, &ConfigWindow::OnEditLayer,
+    this, kIdEditLayer);
+  Bind(wxEVT_MENU, &ConfigWindow::OnDeleteLayer,
+    this, kIdDeleteLayer);
 }
 
 MdfDocument* ConfigWindow::GetDoc() const {
@@ -182,6 +201,14 @@ ChildFrame* ConfigWindow::GetChildFrame() const {
     return nullptr;
   }
   return dynamic_cast<ChildFrame*>(panel->GetParent());
+}
+
+DisplayWindow* ConfigWindow::GetDisplayWindow() const {
+  const MdfDocument* doc = GetDoc();
+  if (doc == nullptr) {
+    return nullptr;
+  }
+  return doc->GetDisplayWindow();
 }
 
 void ConfigWindow::Redraw() const {
@@ -219,9 +246,14 @@ void ConfigWindow::RedrawTree() const {
     return;
   }
   const wxTreeItemId selected = tree_->GetSelection();
-  ConfigData* selected_data = nullptr;
+  const bool expanded = selected.IsOk() ? tree_->IsExpanded(selected) : false;
+  ConfigData key;
   if (selected.IsOk()) {
-    selected_data = dynamic_cast<ConfigData*>(tree_->GetItemData(selected));
+    if (ConfigData* selected_data =
+        dynamic_cast<ConfigData*>(tree_->GetItemData(selected));
+        selected_data != nullptr) {
+      key = *selected_data;
+    }
   }
   tree_->DeleteAllItems();
 
@@ -244,51 +276,58 @@ void ConfigWindow::RedrawTree() const {
   RedrawAnyFiles(root);
   tree_->Expand(root);
 
-  if (selected_data != nullptr && *selected_data == *root_data) {
-    tree_->SelectItem(root);
-  } else if (selected_data == nullptr) {
+  if (key.IsOk()) {
+    if (wxTreeItemId item = FindBlock(key, tree_->GetRootItem());
+        item.IsOk()) {
+      tree_->SelectItem(item);
+      tree_->EnsureVisible(item);
+      if (expanded) {
+        tree_->Expand(item);
+      } else {
+        tree_->Collapse(item);
+      }
+    }
+  } else {
     tree_->SelectItem(root);
   }
 }
-void ConfigWindow::SelectBlock(const MdfReader* reader,
-                               int64_t block_index) const {
-  if (tree_ == nullptr || reader == nullptr) {
+
+void ConfigWindow::SelectBlock(const ConfigData& key) const {
+  if (tree_ == nullptr ) {
     return;
   }
-  wxTreeItemId item = FindBlock(reader, block_index, tree_->GetRootItem());
+  wxTreeItemId item = FindBlock(key, tree_->GetRootItem());
   if (item.IsOk()) {
     tree_->SelectItem(item);
     tree_->EnsureVisible(item);
   }
 }
 
-int64_t ConfigWindow::GetBlockIndex(const wxTreeItemId& item,
-                                     const MdfReader* reader) const {
-  if (!item.IsOk() || tree_ == nullptr || reader == nullptr) {
-    return -1;
+const ConfigData* ConfigWindow::GetBlockData(const wxTreeItemId& item,
+                                     const ConfigData& key) const {
+  if (!item.IsOk() || tree_ == nullptr) {
+    return nullptr;
   }
   const auto* data = dynamic_cast<const ConfigData*>(tree_->GetItemData(item));
-  if (data == nullptr || data->Reader() != reader) {
-    return -1;
+  if (data == nullptr || *data != key) {
+    return nullptr;
   }
-  return data->BlockIndex();
+  return data;
 }
 
-wxTreeItemId ConfigWindow::FindBlock(const MdfReader* reader,
-                                     int64_t block_index,
+wxTreeItemId ConfigWindow::FindBlock(const ConfigData& key,
                                      const wxTreeItemId& root) const {
-    if (tree_ == nullptr) {
+  if (tree_ == nullptr) {
     return {};
   }
   for (wxTreeItemId item = root; item.IsOk();
        item = tree_->GetNextSibling(item)) {
-    if (GetBlockIndex(item, reader) == block_index) {
+    if (const ConfigData* data = GetBlockData(item, key); data != nullptr ) {
       return item;
     }
     if (tree_->ItemHasChildren(item)) {
       wxTreeItemIdValue cookie;
-      wxTreeItemId find = FindBlock( reader, block_index,
-          tree_->GetFirstChild(item, cookie));
+      wxTreeItemId find = FindBlock( key,tree_->GetFirstChild(item, cookie));
       if (find.IsOk()) {
         return find;
       }
@@ -298,7 +337,8 @@ wxTreeItemId ConfigWindow::FindBlock(const MdfReader* reader,
 }
 
 void ConfigWindow::UpdateTreeSelection() const {
-  if (tree_ == nullptr) {
+  MdfDocument* doc = GetDoc();
+  if (tree_ == nullptr || doc == nullptr) {
     return;
   }
   const wxTreeItemId selected = tree_->GetSelection();
@@ -310,8 +350,21 @@ void ConfigWindow::UpdateTreeSelection() const {
   if (data == nullptr) {
     return;
   }
-  if (MdfDocument* doc = GetDoc(); doc != nullptr) {
-    doc->SetLastConfigData(*data);
+
+  doc->SetLastConfigData(*data);
+  DisplayWindow* display_window = doc->GetDisplayWindow();
+  if (display_window == nullptr) {
+    return;
+  }
+
+  switch (data->Position()) {
+    case ConfigPosition::kLayer: {
+      const size_t layer_index = data->LayerIndex();
+      display_window->SelectLayer(layer_index);
+      break;
+    }
+    default:
+      break;
   }
 
   if (const ChildFrame* frame = GetChildFrame(); frame != nullptr) {
@@ -328,22 +381,35 @@ void ConfigWindow::RedrawLayers(const wxTreeItemId& root) const {
   auto* layers_data = new ConfigData(ConfigPosition::kLayers);
   const wxTreeItemId layers_root = tree_->AppendItem(root,"Layers",
     kBmpLayers, kBmpLayers, layers_data);
-  int layer_index = 0;
+
   for (const Layer& layer : config.GetLayers()) {
     const std::string& name = layer.GetName();
+    const size_t page_index = layer.GetIndex();
     const wxString layer_name = name.empty() ?
-         wxString("Layer" + std::to_string(layer_index + 1))
+         wxString("Layer " + std::to_string(page_index))
         : wxString::FromUTF8(name);
-    auto* layer_data = new ConfigData(ConfigPosition::kLayer, layer_index);
+    int bitmap_index = kBmpLinePlot;
+    switch (layer.GetLayoutType()) {
+      case LayoutType::kAlphaNumericLayout:
+        bitmap_index = kBmpAlphaNumeric;
+        break;
+
+      case LayoutType::kDataGridLayout:
+        bitmap_index = kBmpDataGrid;
+        break;
+
+      default:
+        break;
+    }
+    auto* layer_data = new ConfigData(ConfigPosition::kLayer, page_index);
     tree_->AppendItem(layers_root, layer_name,
-      kBmpLinePlot, kBmpLinePlot, layer_data);
-    ++layer_index;
+      bitmap_index, bitmap_index, layer_data);
   }
   tree_->Expand(layers_root);
 }
 
 void ConfigWindow::RedrawDataFiles(const wxTreeItemId& root) const {
-  auto* doc = GetDoc();
+  const MdfDocument* doc = GetDoc();
   if (doc == nullptr) {
     return;
   }
@@ -352,18 +418,18 @@ void ConfigWindow::RedrawDataFiles(const wxTreeItemId& root) const {
     kBmpFolderOpen, kBmpFolderOpen, folder_data);
 
   ReaderList readers = doc->GetReaderList();
-  size_t index = 0;
   for ( MdfReader* reader : readers) {
     if (reader == nullptr) {
       continue;
     }
 
     try {
+      size_t index = 0;
       const std::wstring file = reader->WFilename();
       const path fullname(file);
       const std::wstring filename = fullname.filename().wstring();
       const std::wstring parent_path = fullname.parent_path().wstring();
-      auto* file_data = new ConfigData(ConfigPosition::kDataFile, index);
+      auto* file_data = new ConfigData(ConfigPosition::kDataFile, index, reader);
       std::wstringstream label;
       label << filename << " (" << parent_path << ")";
       const wxTreeItemId file_root = tree_->AppendItem(files_root,
@@ -1262,8 +1328,14 @@ void ConfigWindow::OnItemChanged(wxTreeEvent& event) {
 }
 
 void ConfigWindow::OnRightClick(wxTreeEvent& event) {
+  MdfDocument* doc = GetDoc();
+  if (doc == nullptr || tree_ == nullptr) {
+    return;
+  }
+  const auto& config = doc->GetConfiguration();
+
   const wxTreeItemId item = event.GetItem();
-  if (!item.IsOk() || tree_ == nullptr) {
+  if (!item.IsOk()) {
     return;
   }
   tree_->SelectItem(item);
@@ -1271,24 +1343,41 @@ void ConfigWindow::OnRightClick(wxTreeEvent& event) {
   if (data == nullptr) {
     return;
   }
-  const ConfigPosition position = data->Position();
+  doc->SetLastConfigData(*data); // Save the current config data
 
   wxMenu menu;
 
-  switch (position) {
+  switch (data->Position()) {
     case ConfigPosition::kLayers: {
-      auto* submenu = new wxMenu;
-      submenu->Append(kIdAddLinePlot,L"Line Plot");
-      menu.AppendSubMenu(submenu,L"Add Layer");
+      menu.Append(kIdAddLinePlot,
+        L"Add Line Plot Display");
+      menu.Append(kIdAddAlphaNumeric,
+        L"Add Alpha Numeric Display");
+      menu.Append(kIdAddDataGrid,
+        L"Add DataGrid Display");
       break;
     }
 
     case ConfigPosition::kLayer: {
-      auto* submenu = new wxMenu;
-      submenu->Append(kIdAddLinePlot,L"Line Plot");
-      menu.AppendSubMenu(submenu,L"Add Layer");
-      menu.AppendSeparator();
-      menu.Append(kIdDeleteLayer,L"Delete Layer");
+      menu.Append(kIdAddLinePlot,
+        L"Add Line Plot Display");
+      menu.Append(kIdAddAlphaNumeric,
+        L"Add Alpha Numeric Display");
+      menu.Append(kIdAddDataGrid,
+        L"Add DataGrid Display");
+
+      const size_t layer_index = data->LayerIndex();
+      if (const auto* layer = config.GetLayer(layer_index); layer != nullptr) {
+        menu.Append(kIdEditLayer,
+          L"Change Name && Description");
+
+        menu.AppendSeparator();
+        std::ostringstream delete_label;
+        delete_label << "Delete Layer: " << layer->GetName();
+
+        menu.Append(kIdDeleteLayer,
+          wxString::FromUTF8(delete_label.str()));
+      }
       break;
     }
 
@@ -1299,7 +1388,69 @@ void ConfigWindow::OnRightClick(wxTreeEvent& event) {
   PopupMenu(&menu);
 }
 
-void ConfigWindow::OnNotebookPageChanged(wxBookCtrlEvent& event) {
+/**
+ * @brief Handles activation of an item in the configuration tree.
+ *
+ * Called when the user activates a tree item, such as by double-clicking it
+ * or pressing the platform-specific activation key while it is selected.
+ *
+ * @param event Tree activation event associated with the activated item.
+ */
+void ConfigWindow::OnItemActivated(wxTreeEvent& event) {
+  MdfDocument* doc = GetDoc();
+  if (doc == nullptr || tree_ == nullptr) {
+    return;
+  }
+
+  const wxTreeItemId item = event.GetItem();
+  if (!item.IsOk()) {
+    return;
+  }
+  tree_->SelectItem(item);
+  auto* data = dynamic_cast<ConfigData*>(tree_->GetItemData(item));
+  if (data == nullptr) {
+    return;
+  }
+  doc->SetLastConfigData(*data); // Save the current config data
+  DisplayWindow* display_window = doc->GetDisplayWindow();
+  if (display_window == nullptr) {
+    return;
+  }
+
+  switch (data->Position()) {
+    case ConfigPosition::kLayer: {
+      const size_t layer_index = data->LayerIndex();
+      display_window->SelectLayer(layer_index);
+      break;
+    }
+
+    case ConfigPosition::kMdfBlock: {
+      const MdfReader* reader = data->Reader();
+      const MdfBlock* block = doc->GetBlock(reader, data->BlockIndex());
+      if (block == nullptr) {
+        return;
+      }
+      if (block->BlockType() == "DG" ||
+          block->BlockType() == "CG" ||
+          block->BlockType() == "CN") {
+        [[maybe_unused]] wxBusyCursor wait;
+        doc->SelectBlockSignals(*block);
+        doc->UpdateDisplayWindow();
+        if (signal_window_ != nullptr) {
+          signal_window_->Redraw();
+        }
+      }
+      break;
+    }
+
+    default:
+      break;
+  }
+
+
+}
+
+void ConfigWindow::OnNotebookPageChanged(wxNotebookEvent& event) {
   const int sel = event.GetSelection();
   if (sel == wxNOT_FOUND) {
     return;
@@ -1321,10 +1472,95 @@ void ConfigWindow::OnNotebookPageChanged(wxBookCtrlEvent& event) {
   }
 }
 
+void ConfigWindow::OnAddLinePlot(wxCommandEvent& event) {
+  MdfDocument* doc = GetDoc();
+  if (doc == nullptr) {
+    return;
+  }
+  doc->OnAddLinePlot(event);
+}
+
+void ConfigWindow::OnAddAlphaNumeric(wxCommandEvent& event) {
+  MdfDocument* doc = GetDoc();
+  if (doc == nullptr) {
+    return;
+  }
+  doc->OnAddAlphaNumeric(event);
+}
+
+void ConfigWindow::OnAddDataGrid(wxCommandEvent& event) {
+  MdfDocument* doc = GetDoc();
+  if (doc == nullptr) {
+    return;
+  }
+  doc->OnAddDataGrid(event);
+}
+
+void ConfigWindow::OnEditLayer(wxCommandEvent&) {
+  MdfDocument* doc = GetDoc();
+  if (doc == nullptr ) {
+    return;
+  }
+  Configuration& config = doc->GetConfiguration();
+  const ConfigData& data = doc->GetLastConfigData();
+  if (const ConfigPosition& position = data.Position();
+      position != ConfigPosition::kLayer) {
+    return;
+  }
+  const size_t layer_index = data.LayerIndex();
+  Layer* layer = config.GetLayer(layer_index);
+  if (layer == nullptr) {
+    return;
+  }
+  const std::string& layer_name = layer->GetName();
+  // Make a list of invalid names
+  std::set<std::string> invalid_names;
+  const size_t pages = GetPageCount();
+  for (size_t page = 0; page < pages; ++page) {
+    const std::string title = GetPageText(page).utf8_string();
+    if (title == layer_name) {
+      continue;
+    }
+    invalid_names.emplace(std::move(title));
+  }
+
+  ProjectDialog dialog(this, *layer, invalid_names);
+  if (const int return_value = dialog.ShowModal(); return_value != wxID_OK) {
+    return;
+  }
+   // This will refresh the and layer windows.
+   // The notepad title needs to updated and the tree list needs to be refreshed
+  wxCommandEvent event(PROJECT_CHANGED);
+  layer->ProcessEventLocally(event);
+  RedrawTree(); // This update the tree list
+  if (DisplayWindow* display_window = doc->GetDisplayWindow();
+    display_window != nullptr) {
+    display_window->ChangePageTitle(layer->GetIndex());
+  }
+}
+
+void ConfigWindow::OnDeleteLayer(wxCommandEvent&) {
+  const MdfDocument* doc = GetDoc();
+  if (doc == nullptr ) {
+    return;
+  }
+  const ConfigData& data = doc->GetLastConfigData();
+  if (const ConfigPosition& position = data.Position();
+      position != ConfigPosition::kLayer) {
+    return;
+  }
+  const size_t layer_index = data.LayerIndex();
+  DisplayWindow* display_window = doc->GetDisplayWindow();
+  if (display_window == nullptr) {
+    return;
+  }
+  display_window->DeleteLayer(layer_index); // It will redraw the display window
+  Redraw(); // Redraw this window as well
+}
 
 void ConfigWindow::CreateImageList() {
-  const std::array<wxBitmapBundle, 34> image_list = {
-    wxBitmapBundle(wxBITMAP_PNG(config)),
+  const std::array<wxBitmapBundle, 36> image_list = {
+    wxBitmapBundle(wxBITMAP_PNG(config)),  // Index 0
     wxBitmapBundle(wxBITMAP_PNG(layers)),
     wxBitmapBundle(wxBITMAP_PNG(lineplot)),
     wxBitmapBundle(wxBITMAP_PNG(database)),
@@ -1336,7 +1572,7 @@ void ConfigWindow::CreateImageList() {
     wxBitmapBundle(wxBITMAP_PNG(mf4)),
     wxBitmapBundle(wxBITMAP_PNG(settings)),
 
-    wxBitmapBundle(wxBITMAP_PNG(at_block)),
+    wxBitmapBundle(wxBITMAP_PNG(at_block)), // Index 10
     wxBitmapBundle(wxBITMAP_PNG(at_root)),
     wxBitmapBundle(wxBITMAP_PNG(ca_block)),
     wxBitmapBundle(wxBITMAP_PNG(cc_block)),
@@ -1348,7 +1584,7 @@ void ConfigWindow::CreateImageList() {
     wxBitmapBundle(wxBITMAP_PNG(dg_block)),
     wxBitmapBundle(wxBITMAP_PNG(dg_root)),
 
-    wxBitmapBundle(wxBITMAP_PNG(dl_block)),
+    wxBitmapBundle(wxBITMAP_PNG(dl_block)), // Index 20
     wxBitmapBundle(wxBITMAP_PNG(dt_block)),
     wxBitmapBundle(wxBITMAP_PNG(dz_block)),
     wxBitmapBundle(wxBITMAP_PNG(ev_block)),
@@ -1360,10 +1596,13 @@ void ConfigWindow::CreateImageList() {
     wxBitmapBundle(wxBITMAP_PNG(hl_block)),
     wxBitmapBundle(wxBITMAP_PNG(id_block)),
 
-    wxBitmapBundle(wxBITMAP_PNG(rd_block)),
+    wxBitmapBundle(wxBITMAP_PNG(rd_block)), // Index 30
     wxBitmapBundle(wxBITMAP_PNG(sd_block)),
     wxBitmapBundle(wxBITMAP_PNG(si_block)),
     wxBitmapBundle(wxBITMAP_PNG(sr_block)),
+    wxBitmapBundle(wxBITMAP_PNG(alpha16)),
+
+    wxBitmapBundle(wxBITMAP_PNG(cell16)),
   };
 
   for (const auto& image : image_list) {

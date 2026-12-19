@@ -25,7 +25,9 @@ public:
   void Redraw();
 private:
   void RedrawConfig();
+  void RedrawLayers();
   void RedrawDataFiles();
+  void RedrawDataFile();
   void RedrawHistory();
   void RedrawMeasurement();
   void RedrawEvent();

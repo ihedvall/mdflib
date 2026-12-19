@@ -27,7 +27,7 @@ public:
   [[nodiscard]] ChildFrame* GetChildFrame() const;
   void Redraw();
   void UpdateSelection() const;
-  void ClearSelection() const;
+  void ClearSelection();
 protected:
   [[nodiscard]] wxString OnGetItemText(long item, long column) const override;
   [[nodiscard]] bool OnGetItemIsChecked (long item) const override;

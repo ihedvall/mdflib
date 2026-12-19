@@ -8,10 +8,12 @@ constexpr wxWindowID kIdLeftTree = 1;
 constexpr wxWindowID kIdPropertyList = 2;
 constexpr wxWindowID kIdOpenLogFile = 3;
 constexpr wxWindowID kIdSaveAttachment = 4;
+/*
 constexpr wxWindowID kIdShowGroupData = 5;
 constexpr wxWindowID kIdShowChannelData = 6;
 constexpr wxWindowID kIdGnuPlotDownloadPage = 7;
 constexpr wxWindowID kIdPlotChannelData = 8;
+*/
 constexpr wxWindowID kIdHistoryList = 9;
 constexpr wxWindowID kIdMeasurementList = 10;
 constexpr wxWindowID kIdEventList = 11;
@@ -33,10 +35,18 @@ constexpr wxWindowID kIdFilterTimer = 25;
 
 
 constexpr wxWindowID kIdDeleteLayer = 30;
-constexpr wxWindowID kIdAddLayer = 31;
+constexpr wxWindowID kIdEditLayer = 31;
 constexpr wxWindowID kIdAddLinePlot = 32;
+constexpr wxWindowID kIdAddAlphaNumeric = 33;
+constexpr wxWindowID kIdAddDataGrid = 34;
 
 constexpr wxWindowID kIdAppearanceSystem = 101;
 constexpr wxWindowID kIdAppearanceDark = 102;
 constexpr wxWindowID kIdAppearanceLight = 103;
+
+constexpr wxWindowID kIdSystemColor = 110;
+constexpr wxWindowID kIdLightColor = 111;
+constexpr wxWindowID kIdDarkColor = 112;
+constexpr wxWindowID kIdNoirColor = 113;
+constexpr wxWindowID kIdCaviarColor = 114;
 }

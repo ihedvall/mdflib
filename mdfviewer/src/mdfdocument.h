@@ -61,9 +61,16 @@ class MdfDocument : public wxDocument {
   [[nodiscard]] const ConfigData& GetLastConfigData() const {
     return last_config_data_;
   };
-
+  void UpdateDisplayWindow() const;
+  void ClearSelection() const;
+  void SelectBlockSignals(const detail::MdfBlock& block);
   static void AddSignalValues(plot::Signal& layer_signal,
                             const ISignal& mdf_signal);
+  void OnAddLinePlot(wxCommandEvent& event);
+  void OnAddAlphaNumeric(wxCommandEvent& event);
+  void OnAddDataGrid(wxCommandEvent& event);
+  static plot::SignalValueType ChannelDataTypeToSignalValueType(
+                                         const IChannel& channel);
  protected:
   bool DoSaveDocument(const wxString& file) override;
   bool DoOpenDocument(const wxString& file) override;
@@ -87,20 +94,24 @@ class MdfDocument : public wxDocument {
 
   void OnShowGroupData(wxCommandEvent& event);
   void OnUpdateShowGroupData(wxUpdateUIEvent& event);
-
+/*
   void OnShowChannelData(wxCommandEvent& event);
   void OnUpdateShowChannelData(wxUpdateUIEvent& event);
-
+*/
   void OnShowSrData(wxCommandEvent& event);
   void OnUpdateShowSrData(wxUpdateUIEvent& event);
-
+/*
   void OnPlotChannelData(wxCommandEvent& event);
   void OnUpdatePlotChannelData(wxUpdateUIEvent& event);
-
+*/
   void OnModifyTimer(wxTimerEvent& event);
 
-  void OnAddLinePlot(wxCommandEvent& event);
+
   void OnSampleUpdate(wxCommandEvent& event);
+
+  void RestoreConfiguration();
+  void RestoreLayerSignals();
+  static void RestoreSignal(const ISignal& mdf_signal, plot::Signal& layer_signal);
 
   wxDECLARE_DYNAMIC_CLASS(MdfDocument);
   wxDECLARE_EVENT_TABLE();

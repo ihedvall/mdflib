@@ -4,6 +4,7 @@
  */
 // ReSharper disable CppMemberFunctionMayBeConst
 // ReSharper disable CppMemberFunctionMayBeStatic
+// ReSharper disable CppParameterMayBeConstPtrOrRef
 #include "mainframe.h"
 
 #include <wx/aboutdlg.h>
@@ -17,7 +18,11 @@
 #include "mdf/mdflogstream.h"
 
 #include "mdfviewer.h"
+#include "mdfdocument.h"
 #include "windowid.h"
+#include "mpcolourscheme.h"
+
+using namespace plot;
 
 // ReSharper disable once CppUnusedIncludeDirective
 namespace {
@@ -29,16 +34,17 @@ namespace mdf::viewer {
 
 wxBEGIN_EVENT_TABLE(MainFrame, wxDocMDIParentFrame)
   EVT_UPDATE_UI(kIdSaveAttachment, MainFrame::OnUpdateNoDoc) // Disable the menu if no documents are open
-  EVT_UPDATE_UI(kIdShowGroupData, MainFrame::OnUpdateNoDoc)
-  EVT_UPDATE_UI(kIdShowChannelData, MainFrame::OnUpdateNoDoc)
+ // EVT_UPDATE_UI(kIdShowGroupData, MainFrame::OnUpdateNoDoc)
+ // EVT_UPDATE_UI(kIdShowChannelData, MainFrame::OnUpdateNoDoc)
   EVT_UPDATE_UI(kIdShowSrData, MainFrame::OnUpdateNoDoc)
-  EVT_UPDATE_UI(kIdPlotChannelData, MainFrame::OnUpdateNoDoc)
-  EVT_UPDATE_UI_RANGE(kIdAddLinePlot, kIdAddLinePlot, MainFrame::OnUpdateNoDoc)
+ // EVT_UPDATE_UI(kIdPlotChannelData, MainFrame::OnUpdateNoDoc)
+  EVT_UPDATE_UI_RANGE(kIdAddLinePlot, kIdAddDataGrid, MainFrame::OnUpdateNoDoc)
   EVT_MENU(wxID_ABOUT, MainFrame::OnAbout)
   EVT_CLOSE(MainFrame::OnClose)
   EVT_DROP_FILES(MainFrame::OnDropFiles)
   EVT_TIMER(kIdMainFrameTimer, MainFrame::OnTimer)
   EVT_MENU_RANGE(kIdAppearanceSystem, kIdAppearanceLight, MainFrame::OnAppearance)
+  EVT_MENU_RANGE(kIdSystemColor, kIdCaviarColor, MainFrame::OnGraphColor)
 wxEND_EVENT_TABLE()
 
 MainFrame::MainFrame(const wxString& title, const wxPoint& start_pos, const wxSize& start_size, bool maximized)
@@ -77,13 +83,15 @@ MainFrame::MainFrame(const wxString& title, const wxPoint& start_pos, const wxSi
   // LAYER
   auto* menu_layer = new wxMenu;
   menu_layer->Append(kIdAddLinePlot, "Add Line Plot");
+  menu_layer->Append(kIdAddAlphaNumeric, "Add Alpha Numeric");
+  menu_layer->Append(kIdAddDataGrid, "Add Data Grid");
 
   // BLOCK_OPERATIONS
   auto* menu_block = new wxMenu;
-  menu_block->Append(kIdShowGroupData, "Show Group Data");
-  menu_block->Append(kIdShowChannelData, "Show Channel Data");
-  menu_block->AppendSeparator();
-  menu_block->Append(kIdPlotChannelData, "Plot Channel Data");
+  //menu_block->Append(kIdShowGroupData, "Show Group Data");
+  //menu_block->Append(kIdShowChannelData, "Show Channel Data");
+  //menu_block->AppendSeparator();
+  //menu_block->Append(kIdPlotChannelData, "Plot Channel Data");
   menu_block->AppendSeparator();
   menu_block->Append(kIdSaveAttachment, "Save Attachment File");
 
@@ -114,10 +122,55 @@ MainFrame::MainFrame(const wxString& title, const wxPoint& start_pos, const wxSi
       break;
   }
 
+  // GRAPH COLOR SCHEME
+  auto* menu_graph_color = new wxMenu;
+  menu_graph_color->AppendRadioItem(kIdSystemColor, "System Colours",
+    "Let the system colours define the graph colours.");
+  menu_graph_color->AppendRadioItem(kIdLightColor, "Light Colours",
+    "Classic Window colour for the graph. Typical outdoor use.");
+  menu_graph_color->AppendRadioItem(kIdDarkColor, "Dark Colours",
+    "Dark colours for the graphs. Typical developer use.");
+  menu_graph_color->AppendRadioItem(kIdNoirColor, "Noir Colours",
+    "Dark grey colours for the graph. Easy on the eyes.");
+  menu_graph_color->AppendRadioItem(kIdCaviarColor, "Caviar Colours",
+    "Dark blue colours for the graph. Best visibility.");
+
+  // ReSharper disable once CppTooWideScope
+  const mp_Colour_Scheme mp_scheme = mpColourScheme::Instance().GetColourScheme();
+
+  switch (mp_scheme) {
+    case mp_Colour_Scheme::SystemMode:
+      menu_graph_color->Check(kIdSystemColor, true);
+      break;
+
+    case mp_Colour_Scheme::LightMode:
+      menu_graph_color->Check(kIdLightColor, true);
+      break;
+
+    case mp_Colour_Scheme::DarkMode:
+      menu_graph_color->Check(kIdDarkColor, true);
+      break;
+
+    case mp_Colour_Scheme::NoirMode:
+      menu_graph_color->Check(kIdNoirColor, true);
+      break;
+
+    case mp_Colour_Scheme::CaviarMode:
+      menu_graph_color->Check(kIdCaviarColor, true);
+      break;
+
+    default:
+      break;
+  }
+
+  auto* menu_appearance = new wxMenu;
+  menu_appearance->AppendSubMenu(menu_system_color, "System Colors");
+  menu_appearance->AppendSubMenu(menu_graph_color, "Graph Colors");
+
   // ABOUT
   auto* menu_about = new wxMenu;
   menu_about->Append(kIdOpenLogFile, "Open Log File");
-  menu_about->Append(kIdGnuPlotDownloadPage, "GnuPlot Download Page");
+  //menu_about->Append(kIdGnuPlotDownloadPage, "GnuPlot Download Page");
   menu_about->AppendSeparator();
   menu_about->Append(wxID_ABOUT, wxGetStockLabel(wxID_ABOUT));
 
@@ -125,7 +178,7 @@ MainFrame::MainFrame(const wxString& title, const wxPoint& start_pos, const wxSi
   menu_bar->Append(menu_file, "Configuration");
   menu_bar->Append(menu_layer, "Layer");
   menu_bar->Append(menu_block, "Data");
-  menu_bar->Append(menu_system_color, "Appearance");
+  menu_bar->Append(menu_appearance, "Appearance");
   menu_bar->Append(menu_about, wxGetStockLabel(wxID_HELP));
   wxFrameBase::SetMenuBar(menu_bar);
 
@@ -152,6 +205,12 @@ MainFrame::~MainFrame() {
   }
 }
 
+MdfDocument* MainFrame::GetDoc() const {
+  auto* man = wxDocManager::GetDocumentManager();
+  auto* doc = man != nullptr ? man->GetCurrentDocument() : nullptr;
+  return dynamic_cast<MdfDocument*>(doc);
+}
+
 void MainFrame::OnClose(wxCloseEvent &event) {
 
   // If the window is minimized. Do not save as last position
@@ -172,6 +231,24 @@ void MainFrame::OnClose(wxCloseEvent &event) {
       app_config->Write("/MainWin/Max", maximized);
     }
   }
+  if (wxDocManager* man = wxDocManager::GetDocumentManager(); man != nullptr) {
+    wxDocVector docs = man->GetDocumentsVector();
+    for (wxDocument* doc : docs) {
+      auto* mdf_doc = dynamic_cast<MdfDocument*>(doc);
+      if (mdf_doc == nullptr) {
+        continue;
+      }
+      auto& config = mdf_doc->GetConfiguration();
+      auto& layers = config.GetLayers();
+      for (auto& layer : layers) {
+        LayerWindow* layer_window = layer.GetLayerWindow();
+        if (layer_window != nullptr) {
+          layer_window->SetLayer(nullptr);
+        }
+      }
+    }
+  }
+
   event.Skip(true);
   if (timer_ != nullptr && timer_->IsRunning()) {
     timer_->Stop();
@@ -289,7 +366,7 @@ void MainFrame::OnAppearance(wxCommandEvent& event) {
   }
 
   wxApp::Appearance old_appearance = app.GetAppearance();
-  wxApp::Appearance new_appearance = old_appearance;
+  wxApp::Appearance new_appearance;
   switch (event.GetId()) {
     case kIdAppearanceDark:
       new_appearance = wxApp::Appearance::Dark;
@@ -316,5 +393,49 @@ void MainFrame::OnAppearance(wxCommandEvent& event) {
         wxOK | wxCENTER | wxICON_INFORMATION);
   }
 }
+
+void MainFrame::OnGraphColor(wxCommandEvent& event) {
+  wxMenuBar* menu_bar = GetMenuBar();
+  if (menu_bar == nullptr) {
+    PLOT_ERROR() << "Menu bar is not initialized.";
+    return;
+  }
+
+  mp_Colour_Scheme old_scheme = mpColourScheme::Instance().GetColourScheme();
+  mp_Colour_Scheme new_scheme;
+  switch (event.GetId()) {
+    case kIdLightColor:
+      new_scheme = mp_Colour_Scheme::LightMode;
+      break;
+
+    case kIdDarkColor:
+      new_scheme = mp_Colour_Scheme::DarkMode;
+      break;
+
+    case kIdNoirColor:
+      new_scheme = mp_Colour_Scheme::NoirMode;
+      break;
+
+    case kIdCaviarColor:
+      new_scheme = mp_Colour_Scheme::CaviarMode;
+      break;
+
+    case kIdSystemColor:
+    default:
+      new_scheme = mp_Colour_Scheme::SystemMode;
+      break;
+  }
+  if (new_scheme != old_scheme) {
+    if (auto* app_config = wxConfig::Get(); app_config != nullptr) {
+      app_config->Write("/MainWin/GraphColor", static_cast<int>(new_scheme));
+    }
+    wxMessageBox(
+      "You need to restart the application\n"
+        "before the changes take effect.",
+        "Restart the application",
+        wxOK | wxCENTER | wxICON_INFORMATION);
+  }
+}
+
 
 }  // namespace mdf::viewer

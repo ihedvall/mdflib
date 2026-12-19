@@ -2,32 +2,31 @@
  * Copyright 2021 Ingemar Hedvall
  * SPDX-License-Identifier: MIT
  */
+// ReSharper disable CppMemberFunctionMayBeConst
 #include <filesystem>
 #include <codecvt>
 #include <locale>
 #define BOOST_LOCALE_HIDE_AUTO_PTR
 
-#include <boost/filesystem.hpp>
-#include <boost/asio.hpp>
-#include <boost/process.hpp>
-
-#include <wx/wx.h>
-#include <wx/docview.h>
-#include <wx/config.h>
-#include <wx/utils.h>
-
-
 #include <util/logconfig.h>
 #include <util/logstream.h>
-#include "mdf/mdflogstream.h"
-#include "plot/plotlogstream.h"
+#include <wx/config.h>
+#include <wx/docview.h>
+#include <wx/utils.h>
+#include <wx/wx.h>
 
-#include "mdfviewer.h"
+#include <boost/asio.hpp>
+#include <boost/filesystem.hpp>
+#include <boost/process.hpp>
+
 #include "mainframe.h"
+#include "mdf/mdflogstream.h"
 #include "mdfdocument.h"
 #include "mdfview.h"
+#include "mdfviewer.h"
+#include "mpcolourscheme.h"
+#include "plot/plotlogstream.h"
 #include "windowid.h"
-
 
 namespace {
 
@@ -77,8 +76,8 @@ namespace mdf::viewer {
 wxBEGIN_EVENT_TABLE(MdfViewer, wxApp)
   EVT_UPDATE_UI(kIdOpenLogFile,MdfViewer::OnUpdateOpenLogFile)
   EVT_MENU(kIdOpenLogFile, MdfViewer::OnOpenLogFile)
-  EVT_UPDATE_UI(kIdGnuPlotDownloadPage,MdfViewer::OnUpdateGnuPlotDownloadPage)
-  EVT_MENU(kIdGnuPlotDownloadPage, MdfViewer::OnGnuPlotDownloadPage)
+  // EVT_UPDATE_UI(kIdGnuPlotDownloadPage,MdfViewer::OnUpdateGnuPlotDownloadPage)
+  // EVT_MENU(kIdGnuPlotDownloadPage, MdfViewer::OnGnuPlotDownloadPage)
 wxEND_EVENT_TABLE()
 
 bool MdfViewer::OnInit() {
@@ -123,6 +122,7 @@ bool MdfViewer::OnInit() {
   notepad_ = FindNotepad();
 
   // Find the path to the 'gnuplot.exe'
+  /*
   try {
     auto gp = boost::process::environment::find_executable("gnuplot");
     gnuplot_ = gp.string();
@@ -131,7 +131,7 @@ bool MdfViewer::OnInit() {
     gnuplot_.clear();
     LOG_INFO() << "GnuPlot was not found.";
   }
-
+*/
   // Create a temporary directory for this app
   try {
     auto temp_dir = std::filesystem::temp_directory_path();
@@ -146,12 +146,14 @@ bool MdfViewer::OnInit() {
   }
 
   int appearance = static_cast<int>(Appearance::System);
+  int graph_color = static_cast<int>(mp_Colour_Scheme::SystemMode);
   wxPoint start_pos(wxDefaultPosition);
   wxSize start_size(wxDefaultSize);
   bool maximized = false;
   if (auto* app_config = wxConfig::Get(); app_config != nullptr ) {
     appearance_ = static_cast<Appearance>(app_config->Read(
             "/MainWin/Appearance", appearance));
+    graph_color = app_config->Read("/MainWin/GraphColor", graph_color);
     app_config->Read("/MainWin/X",&start_pos.x, wxDefaultPosition.x);
     app_config->Read("/MainWin/Y",&start_pos.y, wxDefaultPosition.x);
 
@@ -167,6 +169,8 @@ bool MdfViewer::OnInit() {
   } else if (result == AppearanceResult::CannotChange) {
     LOG_INFO() << "Cannot change appearance. Appearance: " << appearance;
   }
+  mpColourScheme::SetColourScheme(static_cast<mp_Colour_Scheme>(graph_color));
+
   auto* doc_manager = new wxDocManager;
   new wxDocTemplate(doc_manager, "MDF or Config File","*.mdx;*.mf4;*.mdf;*.mf3;*.dat","",
                                          "mdx;mf4;mdf;mf3;dat","MDFViewer","MDF Viewer",
@@ -226,11 +230,13 @@ void MdfViewer::OnUpdateOpenLogFile(wxUpdateUIEvent &event) {
   }
 }
 
+// ReSharper disable once CppMemberFunctionMayBeStatic
 void MdfViewer::OnGnuPlotDownloadPage(wxCommandEvent& event) {
   wxLaunchDefaultBrowser("http://www.gnuplot.info/",
                          wxBROWSER_NEW_WINDOW);
 }
 
+// ReSharper disable once CppMemberFunctionMayBeStatic
 void MdfViewer::OnUpdateGnuPlotDownloadPage(wxUpdateUIEvent &event) {
    event.Enable( true /* gnuplot_.empty() */ );
 }

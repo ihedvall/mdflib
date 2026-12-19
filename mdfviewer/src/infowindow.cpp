@@ -25,6 +25,7 @@
 using namespace mdf::detail;
 using namespace std::filesystem;
 using namespace plot;
+using namespace util::time;
 namespace {
 const BlockProperty* FindProperty(const BlockPropertyList& property_list,
                         const std::string& label) {
@@ -121,8 +122,16 @@ void InfoWindow::Redraw() {
       RedrawConfig();
       break;
 
+    case ConfigPosition::kLayers:
+      RedrawLayers();
+      break;
+
     case ConfigPosition::kDataFiles:
       RedrawDataFiles();
+      break;
+
+  case ConfigPosition::kDataFile:
+      RedrawDataFile();
       break;
 
     case ConfigPosition::kHistories:
@@ -160,7 +169,7 @@ void InfoWindow::RedrawConfig() {
   if (doc == nullptr) {
     return;
   }
-  const plot::Configuration& config = doc->GetConfiguration();
+  const Configuration& config = doc->GetConfiguration();
   BlockPropertyList list;
   list.emplace_back("General", "", "", BlockItemType::HeaderItem);
   list.emplace_back("Display Name", config.GetName());
@@ -177,9 +186,33 @@ void InfoWindow::RedrawConfig() {
   DrawPropertyList(list);
 }
 
+void InfoWindow::RedrawLayers() {
+  AppendColumn("Name", wxLIST_FORMAT_LEFT, 200);
+  AppendColumn("Type", wxLIST_FORMAT_LEFT, 100);
+  AppendColumn("Signals", wxLIST_FORMAT_LEFT, 100);
+  AppendColumn("Description", wxLIST_FORMAT_LEFT, 300);
+  const MdfDocument* doc = GetDoc();
+  if (doc == nullptr) {
+    return;
+  }
+  const Configuration& config = doc->GetConfiguration();
+  const auto& layers = config.GetLayers();
+  long line = 0;
+  for (const Layer& layer : layers) {
+    const auto index = InsertItem(line,
+                          wxString::FromUTF8(layer.GetName()));
+    SetItem(index, 1, wxString::FromUTF8(
+    layer.GetLayoutTypeAsString()));
+    SetItem(index, 2,std::to_wstring(layer.GetSignals().size()));
+    SetItem(index, 3,wxString::FromUTF8(layer.GetDescription()));
+    ++line;
+  }
+
+}
+
 void InfoWindow::RedrawDataFiles() {
-  AppendColumn("Name ", wxLIST_FORMAT_LEFT, 250);
-  AppendColumn("Path", wxLIST_FORMAT_LEFT, 250);
+  AppendColumn("Name", wxLIST_FORMAT_LEFT, 200);
+  AppendColumn("Path", wxLIST_FORMAT_LEFT, 400);
   AppendColumn("Size [MB]", wxLIST_FORMAT_LEFT, 100);
 
   const MdfDocument* doc = GetDoc();
@@ -199,12 +232,84 @@ void InfoWindow::RedrawDataFiles() {
       const auto index = InsertItem(line, filename.wstring());
       SetItem(index, 1, parent_path.wstring());
       SetItem(index, 2,
-        wxNumberFormatter::ToString(size / 1'000'000.0, 2));
+        wxNumberFormatter::ToString(size / 1'000'000.0, 3));
       ++line;
     }
   } catch (const std::exception& error) {
     MDF_ERROR() << "File list error. Error: " << error.what();
   }
+}
+
+void InfoWindow::RedrawDataFile() {
+  MdfDocument* doc = GetDoc();
+  if (doc == nullptr) {
+    return;
+  }
+  const Configuration& config = doc->GetConfiguration();
+  const ConfigData& data = doc->GetLastConfigData();
+  const MdfReader* reader = data.Reader();
+  if (reader == nullptr) {
+    return;
+  }
+  const size_t file_index = data.FileIndex();
+  const IHeader* header = reader->GetHeader();
+  if (header == nullptr) {
+    return;
+  }
+
+  const FileList& file_list = config.GetDataFiles();
+  if (file_index >= file_list.size()) {
+    return;
+  }
+  const std::wstring& file = file_list[file_index];
+  BlockPropertyList list;
+  try {
+    const path fullname(file);
+    const path filename = fullname.filename();
+    const path parent_path = fullname.parent_path();
+    const auto size = exists(fullname) ? file_size(fullname) : 0;
+    list.emplace_back("File Information", "", "", BlockItemType::HeaderItem);
+    list.emplace_back("File Name", filename.string());
+    list.emplace_back("File Path", parent_path.string());
+    list.emplace_back("File Size [MB]",
+      std::to_string(size / 1'000'000.0));
+
+    const uint64_t ns1970 = header->StartTime();
+    const std::string date = NsToLocalDate(ns1970);
+    const std::string time = NsToLocalTime(ns1970, 0);
+    std::ostringstream time_s;
+    time_s << date << " " << time;
+    list.emplace_back("Start Time", time_s.str(), NsToIsoTime(ns1970));
+    list.emplace_back("", "", "", BlockItemType::BlankItem);
+
+    list.emplace_back("Meta Data Information", "", "",
+      BlockItemType::HeaderItem);
+    HdComment hd_comment;
+    header->GetHdComment(hd_comment);
+    if (const std::string& comment = hd_comment.Comment().Text();
+        !comment.empty()) {
+      list.emplace_back("Comment", comment);
+    }
+    const MdPropertyList& property_list = hd_comment.Properties();
+    for (const auto& [key, property] : property_list) {
+      std::string prop_name = key;
+      if (prop_name.empty()) {
+        continue;
+      }
+      prop_name[0] = std::toupper(prop_name[0]);
+      if (const std::string& unit = property.Unit(); !unit.empty()) {
+        prop_name += " [" + unit + "]";
+      }
+
+
+      list.emplace_back(prop_name,
+        property.Value<std::string>(),
+        property.Description() );
+    }
+  } catch (const std::exception& error) {
+    MDF_ERROR() << "File path error. Error: " << error.what();
+  }
+  DrawPropertyList(list);
 }
 
 void InfoWindow::RedrawHistory() {
@@ -481,7 +586,7 @@ void InfoWindow::OnListItemActivated(wxListEvent& event) {
     return;
   }
   const ConfigData& data = doc->GetLastConfigData();
-  const MdfReader* reader = data.Reader();
+  MdfReader* reader = data.Reader();
   if (reader == nullptr) {
     return;
   }
@@ -542,7 +647,8 @@ void InfoWindow::OnListItemActivated(wxListEvent& event) {
   if (config_window == nullptr) {
     return;
   }
-  config_window->SelectBlock(reader,  link_index);
+  ConfigData key(reader, link_index);
+  config_window->SelectBlock(key);
 }
 
 } // mdf::viewer

@@ -28,13 +28,14 @@ public:
   [[nodiscard]] ChildFrame* GetChildFrame() const;
   void Redraw() const;
   void UpdateSignalListSelection() const;
-  void UpdateDisplayWindow() const;
+
   [[nodiscard]] std::string GetNameFilter() const { return name_filter_.utf8_string(); }
   [[nodiscard]] std::string GetUnitFilter() const;
   [[nodiscard]] std::string GetSourceFilter() const { return source_filter_.utf8_string(); }
   [[nodiscard]] std::string GetLabFilter() const { return lab_filter_.utf8_string(); }
   [[nodiscard]] bool GetHideNoSamples() const;
   [[nodiscard]] bool GetHideArrayValues() const;
+  [[nodiscard]] bool GetHideBusValues() const;
  private:
   wxBitmapBundle select_button_bitmap_;
   wxBitmapBundle clear_button_bitmap_;
@@ -44,6 +45,8 @@ public:
   wxChoice* unit_ctrl_ = nullptr;
   wxCheckBox* hide_no_samples_ = nullptr;
   wxCheckBox* hide_array_values_ = nullptr;
+  wxCheckBox* hide_bus_values_ = nullptr;
+  
   // wxChoice* source_ctrl_ = nullptr;
   // wxChoice* lab_ctrl_ = nullptr;
 

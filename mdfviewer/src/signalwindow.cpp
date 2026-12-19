@@ -33,8 +33,8 @@ namespace mdf::viewer {
 SignalWindow::SignalWindow(wxWindow* parent, wxWindowID id)
   : wxPanel(parent, id) {
   CreateBitmaps();
-  list_  = new SignalListView(this, kIdSignalList);
-  name_ctrl_ = new wxSearchCtrl(this, kIdNameFilter,
+  list_  = new SignalListView(this, wxID_ANY);
+  name_ctrl_ = new wxSearchCtrl(this, wxID_ANY,
     name_filter_, wxDefaultPosition, wxDefaultSize,
     wxTE_PROCESS_ENTER | wxTE_LEFT);
   name_ctrl_->ShowSearchButton(true);
@@ -42,7 +42,7 @@ SignalWindow::SignalWindow(wxWindow* parent, wxWindowID id)
   name_ctrl_->SetDescriptiveText("Filter Name");
   name_ctrl_->SetMinSize(wxSize(150, -1));
 
-  select_button_ = new wxButton(this, kIdSelectButton,
+  select_button_ = new wxButton(this, wxID_ANY,
     L"Add Selected Signals");
   select_button_->SetBitmap(select_button_bitmap_);
   select_button_->SetBitmapPosition(wxRIGHT);
@@ -53,7 +53,7 @@ SignalWindow::SignalWindow(wxWindow* parent, wxWindowID id)
   clear_button_->SetBitmapPosition(wxRIGHT);
 
   const std::vector<wxString> unit_list = {L""};
-  unit_ctrl_ = new wxChoice(this, kIdUnitFilter,
+  unit_ctrl_ = new wxChoice(this, wxID_ANY,
     wxDefaultPosition, wxDefaultSize, unit_list, wxCB_SORT);
   unit_ctrl_->SetMinSize(wxSize(150, -1));
 
@@ -61,6 +61,8 @@ SignalWindow::SignalWindow(wxWindow* parent, wxWindowID id)
     L"Hide Signals With No Samples");
   hide_array_values_ = new wxCheckBox(this, wxID_ANY,
     L"Hide Array && Text Values");
+  hide_bus_values_ = new wxCheckBox(this, wxID_ANY,
+    L"Hide Bus Related Values");
 /*
   const std::vector<wxString> source_list = {L""};
   source_ctrl_ = new wxChoice(this, kIdSourceFilter,
@@ -114,6 +116,7 @@ SignalWindow::SignalWindow(wxWindow* parent, wxWindowID id)
   main_sizer->Add(filter_sizer, 0, wxALL | wxEXPAND, 3);
   main_sizer->Add(hide_no_samples_, 0, wxALL | wxEXPAND, 5);
   main_sizer->Add(hide_array_values_, 0, wxALL | wxEXPAND, 5);
+  main_sizer->Add(hide_bus_values_, 0, wxALL | wxEXPAND, 5);
   SetSizerAndFit(main_sizer);
 
   name_ctrl_->Bind(wxEVT_SEARCH, &SignalWindow::OnSearch,
@@ -125,6 +128,8 @@ SignalWindow::SignalWindow(wxWindow* parent, wxWindowID id)
   hide_no_samples_->Bind(wxEVT_CHECKBOX, &SignalWindow::OnHideNoSamples,
     this);
   hide_array_values_->Bind(wxEVT_CHECKBOX, &SignalWindow::OnHideNoSamples,
+    this);
+  hide_bus_values_->Bind(wxEVT_CHECKBOX, &SignalWindow::OnHideNoSamples,
     this);
   select_button_->Bind(wxEVT_BUTTON, &SignalWindow::OnSelect,
     this);
@@ -165,34 +170,6 @@ void SignalWindow::UpdateSignalListSelection() const {
   }
 }
 
-void SignalWindow::UpdateDisplayWindow() const {
-  const MdfDocument* doc = GetDoc();
-  if (doc == nullptr) {
-    return;
-  }
-  SignalList selected_signals = doc->GetSelectedSignalList();
-  for (ISignal* signal : selected_signals) {
-    if (signal == nullptr) {
-      continue;
-    }
-    signal->SetActive(true);
-    ISignal* master = signal->GetMaster();
-    if (master != nullptr) {
-      master->SetSelected(true);
-      master->SetActive(true);
-    }
-  }
-
-  const ChildFrame* child_frame = GetChildFrame();
-  if (child_frame == nullptr) {
-    return;
-  }
-  if (const DisplayWindow* display_window = child_frame->GetDisplayWindow();
-      display_window != nullptr) {
-    display_window->AddSelectedSignals();
-  }
-
-}
 std::string SignalWindow::GetUnitFilter() const {
   if (unit_ctrl_ == nullptr) {
     return {};
@@ -210,6 +187,10 @@ bool SignalWindow::GetHideNoSamples() const {
 
 bool SignalWindow::GetHideArrayValues() const {
   return hide_array_values_ != nullptr ? hide_array_values_->GetValue() : false;
+}
+
+bool SignalWindow::GetHideBusValues() const {
+    return hide_bus_values_ != nullptr ? hide_bus_values_->GetValue() : false;
 }
 
 void SignalWindow::CreateBitmaps() {
@@ -239,18 +220,19 @@ void SignalWindow::OnUnitSelect(wxCommandEvent&) {
 
 void SignalWindow::OnHideNoSamples(wxCommandEvent&) {
   if (list_ != nullptr) {
-    list_->Redraw();
+    list_->Redraw(); // Update a new filtered list of signals
   }
 }
 
 void SignalWindow::OnSelect(wxCommandEvent&) {
-  UpdateDisplayWindow();
+  if (const MdfDocument* doc = GetDoc(); doc != nullptr) {
+    doc->UpdateDisplayWindow();
+  }
 }
 
 void SignalWindow::OnClear(wxCommandEvent&) {
   if (list_ != nullptr) {
     list_->ClearSelection();
-    list_->Redraw();
   }
 }
 

@@ -26,6 +26,8 @@ public:
   void SetSelected(bool selected) override;
   void SetActive(bool active) override;
   void SetHaveData(bool have_data) override;
+
+  [[nodiscard]] SignalDataSource DataSource() const override;
   [[nodiscard]] std::string Description() const override;
   [[nodiscard]] std::string Unit() const override;
   [[nodiscard]] size_t NofSamples() const override;
@@ -38,8 +40,8 @@ public:
   [[nodiscard]] double Max() const override;
 
   [[nodiscard]] int64_t BlockIndex() const override;
-  [[nodiscard]] bool IsArray() const override;
-
+  [[nodiscard]] bool IsArrayValue() const override;
+  [[nodiscard]] bool IsBusValue() const override;
 
 
  protected:

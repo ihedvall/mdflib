@@ -70,7 +70,15 @@ class ChannelObserver : public IChannelObserver {
   bool GetFloatSamples(std::vector<double>& values) const override {
     if constexpr (std::is_arithmetic_v<T>) {
       if (array_size_ == 1) {
-        values.assign(value_list_.begin(), value_list_.end());
+        if constexpr (std::is_same_v<T, double>) {
+          values.assign(value_list_.begin(), value_list_.end());
+        } else {
+          values.clear();
+          values.reserve(value_list_.size());
+          for (const auto& value : value_list_) {
+            values.push_back(static_cast<double>(value));
+          }
+        }
         return true;
       }
     }

@@ -24,8 +24,7 @@ add_executable(mdfview
         src/infowindow.cpp src/infowindow.h
         src/signalwindow.cpp src/signalwindow.h
         src/signallistview.cpp src/signallistview.h
-        src/wxreaderthread.cpp
-        src/wxreaderthread.h)
+        src/wxreaderthread.cpp src/wxreaderthread.h)
 
 target_include_directories(mdfview PRIVATE
         mdf

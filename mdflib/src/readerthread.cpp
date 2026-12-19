@@ -5,15 +5,15 @@
 
 #include "mdf/readerthread.h"
 
+#include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <memory>
-#include <chrono>
-#include <algorithm>
+
 
 #include "mdf/ichannelgroup.h"
 #include "mdf/idatagroup.h"
 #include "mdf/mdflogstream.h"
-
 #include "mdfsignal.h"
 
 using namespace std::filesystem;
@@ -164,6 +164,7 @@ std::vector<ISignal*> ReaderThread::SelectedSignals() const {
   }
   return signals;
 }
+
 
 ReaderList ReaderThread::Readers() const {
   ReaderList readers;
@@ -323,6 +324,7 @@ void ReaderThread::WorkerThread() {
       if (fetch_map_.empty()) {
         continue;
       }
+      MDF_DEBUG() << "Fetch list created";
       CreateReadList();
       if (stop_thread_) {
         continue;
@@ -332,21 +334,24 @@ void ReaderThread::WorkerThread() {
       if (stop_thread_) {
         continue;
       }
-      FireValueUpdateEvent();
-      fetch_value = true;
     }
+    MDF_DEBUG() << "Update GUI Event";
+    FireValueUpdateEvent();
+    fetch_value = true;
   }
 }
 
 void ReaderThread::CreateFetchList() {
   fetch_map_.clear();
+  {
 
-  for (const auto& [channel, signal] : signal_list_) {
-    if (!signal || channel == nullptr) {
-      continue;
-    }
-    if (signal->IsActive() && !signal->HaveData()) {
-      fetch_map_.emplace(channel, signal.get());
+    for (const auto& [channel, signal] : signal_list_) {
+      if (!signal || channel == nullptr) {
+        continue;
+      }
+      if (signal->IsActive() && !signal->HaveData()) {
+        fetch_map_.emplace(channel, signal.get());
+      }
     }
   }
 

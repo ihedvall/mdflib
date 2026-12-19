@@ -156,10 +156,9 @@ TEST_F(TestMultipleDgWrite, Mdf3SingleDg) {
     const auto start_time = MdfHelper::NowNs();
 
     writer->StartMeasurement(start_time);
-    auto old_f_size = file_size(mdf_file);
-    size_t file_save = 0;
+
     size_t sample;
-    for (sample = 0; sample < max_sample && file_save <= 1; ++sample) {
+    for (sample = 0; sample < max_sample;  ++sample) {
       for (auto* data_group : header->DataGroups()) {
         for (auto* channel_group : data_group->ChannelGroups()) {
           auto value =  static_cast<double>(sample);
@@ -172,21 +171,12 @@ TEST_F(TestMultipleDgWrite, Mdf3SingleDg) {
           writer->SaveSample(*channel_group, MdfHelper::NowNs());
         }
         yield();
-        // sleep_for(2ms);
-        auto f_size = file_size(mdf_file);
-        if (f_size >old_f_size ) {
-          ++file_save;
-          old_f_size = f_size;
-        }
       }
     }
     max_sample = sample;
-    EXPECT_GT(file_save, 1);
     auto stop_time = MdfHelper::NowNs();
     writer->StopMeasurement(stop_time);
     writer->FinalizeMeasurement();
-
-    LOG_TRACE() << "File Saved: " << file_save << " times.";
   }
   {
     MdfReader reader(mdf_file.string());

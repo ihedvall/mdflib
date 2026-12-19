@@ -31,10 +31,11 @@ public:
   ConfigWindow(wxWindow* parent, wxWindowID id);
   [[nodiscard]] MdfDocument* GetDoc() const;
   [[nodiscard]] ChildFrame* GetChildFrame() const;
+  [[nodiscard]] DisplayWindow* GetDisplayWindow() const;
   void Redraw() const;
   void UpdateSelection() const;
   void RedrawTree() const;
-  void SelectBlock(const MdfReader* reader, int64_t block_index) const;
+  void SelectBlock(const ConfigData& key) const;
 
 private:
   wxTreeCtrl* tree_ = nullptr;
@@ -103,12 +104,17 @@ private:
 
   void OnItemChanged(wxTreeEvent& event);
   void OnRightClick(wxTreeEvent& event);
+  void OnItemActivated(wxTreeEvent& event);
   void OnNotebookPageChanged(wxNotebookEvent& event);
-  int64_t GetBlockIndex(const wxTreeItemId& item,
-                        const MdfReader* reader) const;
-  wxTreeItemId FindBlock(const MdfReader* reader,
-                       int64_t block_index,
-                       const wxTreeItemId& root) const;
+  void OnAddLinePlot(wxCommandEvent& event);
+  void OnAddAlphaNumeric(wxCommandEvent& event);
+  void OnAddDataGrid(wxCommandEvent& event);
+  void OnEditLayer(wxCommandEvent& event);
+  void OnDeleteLayer(wxCommandEvent& event);
+  const ConfigData* GetBlockData(const wxTreeItemId& item,
+                                 const ConfigData& key) const;
+  wxTreeItemId FindBlock(const ConfigData& key,
+                         const wxTreeItemId& root) const;
   void UpdateTreeSelection() const;
 
 };

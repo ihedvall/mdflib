@@ -35,6 +35,10 @@ void MdfSignal::SetHaveData(bool have_data) {
   have_data_ = have_data;
 }
 
+SignalDataSource MdfSignal::DataSource() const {
+  return SignalDataSource::kMdf;
+}
+
 std::string MdfSignal::Description() const {
   return channel_ != nullptr ? channel_->Description() : std::string();
 }
@@ -107,7 +111,7 @@ int64_t MdfSignal::BlockIndex() const {
   return channel_ != nullptr ? channel_->Index() : -1;
 }
 
-bool MdfSignal::IsArray() const {
+bool MdfSignal::IsArrayValue() const {
   if (channel_ == nullptr) {
     return false;
   }
@@ -135,5 +139,19 @@ bool MdfSignal::IsArray() const {
   return false;
 
 }
+bool MdfSignal::IsBusValue() const {
+  if (channel_ == nullptr || channel_group_ == nullptr) {
+    return false;
+  }
 
+  // Note, that the CgFlag::BusEvent flagged group, may contain non bus
+  // channels. Plain bus event do only contain bus channels.
+  if ((channel_group_->Flags() & CgFlag::PlainBusEvent) != 0) {
+    return true;
+  }
+  if ((channel_->Flags() & CnFlag::BusEvent) != 0) {
+    return true;
+  }
+  return false;
+}
 } // mdf

@@ -10,10 +10,14 @@
 #include <array>
 
 #include <wx/bitmap.h>
+#include <wx/settings.h>
 
 #include <mpcolourscheme.h>
 
 #include <plot/lineplotwindow.h>
+#include <plot/alphanumericwindow.h>
+#include <plot/datagridwindow.h>
+#include <plot/datagriddisplay.h>
 
 #include "mdf/mdflogstream.h"
 
@@ -28,98 +32,32 @@ using namespace mdf;
 namespace {
 #include "img/info32.cpp"
 #include "img/info24.cpp"
-#include "img/info16.cpp"
 #include "img/infod32.cpp"
 #include "img/infod24.cpp"
-#include "img/infod16.cpp"
+
 #include "img/chart32.cpp"
 #include "img/chart24.cpp"
-#include "img/chart16.cpp"
+#include "img/chartd32.cpp"
+#include "img/chartd24.cpp"
 
-constexpr int kBmpInfo = 0;
-constexpr int kBmpInfoDisabled = 1;
-constexpr int kBmpChart = 2;
-constexpr int kBmpChartDisabled = 3;
+#include "img/alpha32.cpp"
+#include "img/alpha24.cpp"
+#include "img/alpha32d.cpp"
+#include "img/alpha24d.cpp"
 
-constexpr size_t kInfoPage = 0;
+#include "img/cell32.cpp"
+#include "img/cell24.cpp"
+#include "img/cell32d.cpp"
+#include "img/cell24d.cpp"
 
-SignalValueType ChannelDataTypeToSignalValueType(const IChannel& channel) {
-
-  const ChannelDataType channeL_data_type = channel.DataType();
-  const IChannelConversion* channel_conversion = channel.ChannelConversion();
-  bool cc_float = true;
-  bool cc_string = false;
-  if (channel_conversion != nullptr) {
-    switch (channel_conversion->Type()) {
-      case ConversionType::NoConversion:;
-        cc_float = false;
-        break;
-
-      case ConversionType::Linear:
-        if (channel_conversion->Parameter(0) == 0.0 &&
-            channel_conversion->Parameter(1) == 1.0) {
-          cc_float = false;
-        }
-        break;
-
-      case ConversionType::ValueToText:
-      case ConversionType::ValueRangeToText:
-        cc_string = true;
-        break;
-
-      default:
-        break;
-    }
-  }
-
-  switch (channeL_data_type) {
-    case ChannelDataType::UnsignedIntegerLe:
-    case ChannelDataType::UnsignedIntegerBe:
-      if (cc_float) {
-        return SignalValueType::kFloat;
-      }
-      if (cc_string) {
-        return SignalValueType::kString;
-      }
-      return SignalValueType::kUint;
-
-    case ChannelDataType::CanOpenDate:
-    case ChannelDataType::CanOpenTime:
-      return SignalValueType::kUint;
-
-    case ChannelDataType::SignedIntegerLe:
-    case ChannelDataType::SignedIntegerBe:
-      if (cc_float) {
-        return SignalValueType::kFloat;
-      }
-      if (cc_string) {
-        return SignalValueType::kString;
-      }
-      return SignalValueType::kInt;
-
-    case ChannelDataType::FloatLe:
-    case ChannelDataType::FloatBe:
-      if (cc_string) {
-        return SignalValueType::kString;
-      }
-      return SignalValueType::kFloat;
-
-    case ChannelDataType::StringAscii:
-    case ChannelDataType::StringUTF8:
-    case ChannelDataType::StringUTF16Le:
-    case ChannelDataType::StringUTF16Be:
-      return SignalValueType::kString;
-
-    case ChannelDataType::ByteArray:
-    case ChannelDataType::MimeSample:
-    case ChannelDataType::MimeStream:
-      return SignalValueType::kByteArray;
-
-    default:
-      break;
-  }
-  return SignalValueType::kUndefined;
-}
+constexpr size_t kBmpInfo = 0;
+constexpr size_t kBmpInfoDisabled = 1;
+constexpr size_t kBmpChart = 2;
+constexpr size_t kBmpChartDisabled = 3;
+constexpr size_t kBmpAlphaNumeric = 4;
+constexpr size_t kBmpAlphaNumericDisabled = 5;
+constexpr size_t kBmpDataGrid = 6;
+constexpr size_t kBmpDataGridDisabled = 7;
 
 }
 
@@ -131,9 +69,10 @@ DisplayWindow::DisplayWindow(wxWindow* parent, wxWindowID id)
   SetImages(image_list_);
 
   info_window_ = new InfoWindow(this, kIdInfoWindow);
-  wxNotebook::InsertPage(kInfoPage, info_window_,
-    "Information", true, kBmpInfo);
-  Bind(wxEVT_NOTEBOOK_PAGE_CHANGED, &DisplayWindow::OnPageChanged, this);
+  wxNotebook::AddPage(info_window_, "Information",
+    true, kBmpInfo);
+  Bind(wxEVT_NOTEBOOK_PAGE_CHANGED, &DisplayWindow::OnPageChanged,
+    this);
 }
 
 MdfDocument* DisplayWindow::GetDoc() const {
@@ -153,63 +92,83 @@ MdfDocument* DisplayWindow::GetDoc() const {
 }
 
 void DisplayWindow::Redraw() const {
-  const int selected_page = GetSelection();
-  if (selected_page == wxNOT_FOUND) {
-    return;
-  }
-
-  switch (static_cast<size_t>(selected_page)) {
-    case kInfoPage:
-      if (info_window_ != nullptr) {
-        info_window_->Redraw();
-      }
-      break;
-
-    default:
-      break;
+  //const int selected_page = GetSelection();
+  //if (selected_page == wxNOT_FOUND) {
+  //  return;
+  //}
+  const size_t pages = GetPageCount();
+  for (size_t page = 0; page < pages; ++page) {
+    wxWindow* page_window = GetPage(page);
+    if (page_window == nullptr) {
+      continue;
+    }
+    if (auto* info_win = dynamic_cast<InfoWindow*>(page_window);
+      info_win != nullptr) {
+      info_win->Redraw();
+    } else if (auto* layer_win = dynamic_cast<LayerWindow*>(page_window);
+      layer_win != nullptr) {
+      layer_win->Redraw();
+    }
   }
 }
 
-void DisplayWindow::AddLinePlot() {
-  mpColourScheme& scheme = mpColourScheme::Instance();
-  scheme.SetColourScheme(mp_Colour_Scheme::SystemMode);
+void DisplayWindow::AddLinePlot(Layer& line_plot) {
+  auto* page_window = new LinePlotWindow(this);
+  page_window->SetLayer(&line_plot);
+  line_plot.SetLayerWindow(page_window);
 
+  const wxString page_title = line_plot.GetName();
+  AddPage(page_window, page_title,
+    true, kBmpChart);
+  Redraw();
+  Refresh();
+}
+
+void DisplayWindow::AddAlphaNumeric(Layer& alpha_numeric) {
+  auto* page_window = new AlphaNumericWindow(this);
+  page_window->SetLayer(&alpha_numeric);
+  alpha_numeric.SetLayerWindow(page_window);
+
+  const wxString page_title = alpha_numeric.GetName();
+  AddPage(page_window, page_title, true, kBmpAlphaNumeric);
+  Redraw();
+  Refresh();
+}
+
+void DisplayWindow::AddDataGrid(Layer& data_grid) {
+  auto* page_window = new DataGridWindow(this);
+  page_window->SetLayer(&data_grid);
+  data_grid.SetLayerWindow(page_window);
+
+  const wxString page_title = data_grid.GetName();
+  AddPage(page_window, page_title, true, kBmpDataGrid);
+  Redraw();
+  Refresh();
+}
+
+void DisplayWindow::DeleteLayer(size_t layer_index) {
   MdfDocument* doc = GetDoc();
   if (doc == nullptr) {
     return;
   }
   Configuration& config = doc->GetConfiguration();
-
-  const auto& layers = config.GetLayers();
-  std::ostringstream temp;
-  if (config.GetName().empty()) {
-    temp << "Layer_" << layers.size() + 1;
-  } else {
-    temp << config.GetName() << "_" << layers.size() + 1;
+  const Layer* layer = config.GetLayer(layer_index);
+  if (layer == nullptr) {
+    return;
   }
-  const size_t layer_index = layers.size() + kInfoPage + 1;
-
-  Layer layer;
-  layer.SetIndex(layer_index);
-  layer.SetName(temp.str());
-
-  layer.SetDescription("Line plot display");
-  layer.SetUtcBaseTime(0);
-  layer.SetLayoutType(LayoutType::kLinePlotLayout);
-
-  Layer& line_plot = config.AddLayer(layer);
-  if (ConfigWindow* config_window = doc->GetConfigWindow();
-    config_window != nullptr) {
-    config_window->RedrawTree();
+  const std::string& name = layer->GetName();
+  const wxString title = wxString::FromUTF8(name);
+  const size_t page_count = GetPageCount();
+  for (size_t page = 0; page < page_count; ++page) {
+    wxString page_title = GetPageText(page);
+    if (page_title == title) {
+      DeletePage(page);
+      break;
+    }
   }
 
-  auto* page_window = new LinePlotWindow(this);
-  page_window->SetProject(&line_plot);
+  config.DeleteLayer(name);
 
-  const size_t page_index = line_plot.GetIndex();
-  const wxString page_title = line_plot.GetName();
-  InsertPage(page_index, page_window, page_title,
-    true, kBmpChart);
   Redraw();
   Refresh();
 }
@@ -224,17 +183,14 @@ void DisplayWindow::AddSelectedSignals() const {
   if (selection == wxNOT_FOUND) {
     return;
   }
-  const auto page = static_cast<size_t>(selection);
-  if (page == kInfoPage) {
-    // Cannot add signals to info page
+  const auto page_index = static_cast<size_t>(selection);
+  auto* layer_window = dynamic_cast<LayerWindow*>(GetPage(page_index));
+  if (layer_window == nullptr) {
     return;
   }
-  wxWindow* page_window = GetPage(page);
-  if (page_window == nullptr) {
-    return;
-  }
+  const wxString name = GetPageText(page_index);
   Configuration& config = doc->GetConfiguration();
-  Layer* layer = config.GetLayer(page);
+  Layer* layer = config.GetLayer(name.utf8_string());
   if (layer == nullptr) {
     return;
   }
@@ -249,6 +205,44 @@ void DisplayWindow::AddSelectedSignals() const {
   layer->ProcessEventLocally(event);
 }
 
+void DisplayWindow::SelectLayer(size_t layer_index) {
+  MdfDocument* doc = GetDoc();
+  if (doc == nullptr) {
+    return;
+  }
+  Configuration& config = doc->GetConfiguration();
+  const Layer* layer = config.GetLayer(layer_index);
+  if (layer == nullptr) {
+    return;
+  }
+  const std::string& name = layer->GetName();
+  const wxString title = wxString::FromUTF8(name);
+  const size_t page_count = GetPageCount();
+  for (size_t page = 0; page < page_count; ++page) {
+    wxString page_title = GetPageText(page);
+    if (page_title == title) {
+      SetSelection(page);
+      break;
+    }
+  }
+}
+
+void DisplayWindow::ChangePageTitle(size_t layer_index) {
+  const size_t page_count = GetPageCount();
+  for (size_t page = 0; page < page_count; ++page) {
+    auto* layer_window = dynamic_cast<LayerWindow*>(GetPage(page));
+
+    if (layer_window == nullptr ||
+       layer_window->GetLayerIndex() != layer_index) {
+      continue;
+    }
+    if (const Layer* layer = layer_window->GetLayer(); layer != nullptr) {
+      const auto name = wxString::FromUTF8(layer->GetName());
+      SetPageText(page, name);
+    }
+  }
+}
+
 void DisplayWindow::AddLayerSignal(Layer& layer, const ISignal& mdf_signal) {
   IChannel* channel = const_cast<IChannel*>(mdf_signal.Channel());
   if (channel == nullptr) {
@@ -261,7 +255,7 @@ void DisplayWindow::AddLayerSignal(Layer& layer, const ISignal& mdf_signal) {
     return;
   }
 
-  SignalValueType type = ChannelDataTypeToSignalValueType(*channel);
+  SignalValueType type = MdfDocument::ChannelDataTypeToSignalValueType(*channel);
   Signal layer_signal;
   layer_signal.SetType(type);
   layer_signal.SetUserObject(channel);
@@ -279,12 +273,15 @@ void DisplayWindow::AddLayerSignal(Layer& layer, const ISignal& mdf_signal) {
     if (const auto limit = channel->Limit();
         limit.has_value()) {
       layer_signal.SetHighWarning(limit.value().second);
-        }
-    if (const IChannelConversion* conversion = channel->ChannelConversion();
-        conversion != nullptr) {
+    }
+    const IChannelConversion* conversion = channel->ChannelConversion();
+
+    if (conversion != nullptr) {
       // Todo: Fix enumerate handling
-        }
-    if (channel->IsDecimalUsed()) {
+    }
+    if (conversion != nullptr && conversion->IsDecimalUsed()) {
+      layer_signal.SetPrecision(conversion->Decimals());
+    } else if (channel->IsDecimalUsed()) {
       layer_signal.SetPrecision(channel->Decimals());
     }
   }
@@ -293,15 +290,10 @@ void DisplayWindow::AddLayerSignal(Layer& layer, const ISignal& mdf_signal) {
   if (master != nullptr) {
     layer_signal.SetMasterName(master->Name());
     layer_signal.SetMasterSource(master->Source());
-    if (const IChannel* master_channel = master->Channel();
-        master_channel != nullptr ) {
-      if (master_channel->IsDecimalUsed()) {
-        layer_signal.SetPrecision(master_channel->Decimals());
-      }
-        }
   }
 
   if (master == &mdf_signal) {
+    layer_signal.SetMaster(true);
     layer_signal.SetActive(false);
   } else if (layer.GetSignals().size() < 4) {
     layer_signal.SetActive(true);
@@ -316,35 +308,83 @@ void DisplayWindow::AddLayerSignal(Layer& layer, const ISignal& mdf_signal) {
 
 void DisplayWindow::CreateImageList() {
   const std::vector<wxBitmap> info_list = {
- //   wxBITMAP_PNG(info16),
     wxBITMAP_PNG(info24),
     wxBITMAP_PNG(info32),
   };
   const std::vector<wxBitmap> infod_list = {
- //   wxBITMAP_PNG(infod16),
     wxBITMAP_PNG(infod24),
     wxBITMAP_PNG(infod32),
   };
+
   const std::vector<wxBitmap> chart_list = {
-//    wxBITMAP_PNG(chart16),
     wxBITMAP_PNG(chart24),
     wxBITMAP_PNG(chart32),
   };
   const std::vector<wxBitmap> chartd_list = {
-//    wxBITMAP_PNG(chartd16),
     wxBITMAP_PNG(chartd24),
     wxBITMAP_PNG(chartd32),
+  };
+
+  const std::vector<wxBitmap> alpha_list = {
+    wxBITMAP_PNG(alpha24),
+    wxBITMAP_PNG(alpha32),
+  };
+  const std::vector<wxBitmap> alphad_list = {
+    wxBITMAP_PNG(alpha24d),
+    wxBITMAP_PNG(alpha32d),
+  };
+
+  const std::vector<wxBitmap> cell_list = {
+    wxBITMAP_PNG(cell24),
+    wxBITMAP_PNG(cell32),
+  };
+  const std::vector<wxBitmap> celld_list = {
+    wxBITMAP_PNG(cell24d),
+    wxBITMAP_PNG(cell32d),
   };
   image_list_.emplace_back(wxBitmapBundle::FromBitmaps(info_list));
   image_list_.emplace_back(wxBitmapBundle::FromBitmaps(infod_list));
   image_list_.emplace_back(wxBitmapBundle::FromBitmaps(chart_list));
   image_list_.emplace_back(wxBitmapBundle::FromBitmaps(chartd_list));
+  image_list_.emplace_back(wxBitmapBundle::FromBitmaps(alpha_list));
+  image_list_.emplace_back(wxBitmapBundle::FromBitmaps(alphad_list));
+  image_list_.emplace_back(wxBitmapBundle::FromBitmaps(cell_list));
+  image_list_.emplace_back(wxBitmapBundle::FromBitmaps(celld_list));
 }
 
-void DisplayWindow::OnPageChanged(wxBookCtrlEvent& event) {
+void DisplayWindow::OnPageChanged(wxNotebookEvent& event) {
   MdfDocument* doc = GetDoc();
   if (doc == nullptr) {
     return;
+  }
+  const int page_count = GetPageCount();
+  const int page_selected = event.GetSelection();
+  for (int page = 0; page < page_count; ++page) {
+    const bool selected = page == page_selected;
+    const auto* layer_window = dynamic_cast<LayerWindow*>(GetPage(page));
+    if (layer_window == nullptr) {
+       SetPageImage(page, selected ? kBmpInfo : kBmpInfoDisabled);
+    } else if (const Layer* layer = layer_window->GetLayer();
+               layer != nullptr) {
+      switch (layer->GetLayoutType()) {
+        case LayoutType::kLinePlotLayout:
+          SetPageImage(page, selected ? kBmpChart : kBmpChartDisabled);
+          break;
+
+        case LayoutType::kAlphaNumericLayout:
+          SetPageImage(page, selected ?
+            kBmpAlphaNumeric : kBmpAlphaNumericDisabled);
+          break;
+
+        case LayoutType::kDataGridLayout:
+          SetPageImage(page, selected ? kBmpDataGrid : kBmpDataGridDisabled);
+          break;
+
+        default:
+          break;
+      }
+    }
+
   }
   const Configuration& config = doc->GetConfiguration();
   {

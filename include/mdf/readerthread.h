@@ -33,6 +33,7 @@ public:
 
   [[nodiscard]] SignalList Signals() const;
   [[nodiscard]] SignalList SelectedSignals() const;
+
   [[nodiscard]] ReaderList Readers() const;
   [[nodiscard]] ISignal* GetSignal(const IChannel* channel) const;
 

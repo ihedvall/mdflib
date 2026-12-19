@@ -50,6 +50,20 @@ chartd32   RCDATA "img/chartd32.png"
 chartd24   RCDATA "img/chartd24.png"
 chartd16   RCDATA "img/chartd16.png"
 
+alpha32    RCDATA "img/alpha32.png"
+alpha24    RCDATA "img/alpha24.png"
+alpha16    RCDATA "img/alpha16.png"
+alpha32d   RCDATA "img/alpha32d.png"
+alpha24d   RCDATA "img/alpha24d.png"
+alpha16d   RCDATA "img/alpha16d.png"
+
+cell32    RCDATA "img/cell32.png"
+cell24    RCDATA "img/cell24.png"
+cell16    RCDATA "img/cell16.png"
+cell32d   RCDATA "img/cell32d.png"
+cell24d   RCDATA "img/cell24d.png"
+cell16d   RCDATA "img/cell16d.png"
+
 right24    RCDATA "img/right24.png"
 select_none    RCDATA "img/select_none.png"
 

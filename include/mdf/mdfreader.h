@@ -275,7 +275,7 @@ class MdfReader {
                     IChannel &vlsd_channel,
                     const std::vector<uint64_t>& offset_list,
                     std::function<void(uint64_t,
-                                       const std::vector<uint8_t>&)>& callback);
+                    const std::vector<uint8_t>&)>& callback);
 
 
  private:

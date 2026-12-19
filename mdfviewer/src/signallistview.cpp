@@ -106,18 +106,11 @@ void SignalListView::UpdateSelection() const {
 
 }
 
-void SignalListView::ClearSelection() const {
-  const MdfDocument* doc = GetDoc();
-  if (doc == nullptr) {
-    return;
+void SignalListView::ClearSelection() {
+  if (const MdfDocument* doc = GetDoc(); doc != nullptr) {
+    doc->ClearSelection();
   }
-  SignalList signals = doc->GetSignalList();
-  for (ISignal* signal : signals) {
-    if (signal == nullptr) {
-      continue;
-    }
-    signal->SetSelected(false);
-  }
+  Redraw();
 }
 
 wxString SignalListView::OnGetItemText(long item, long column) const {
@@ -180,7 +173,7 @@ void SignalListView::CreateFilterList() {
   const std::string unit_filter = parent->GetUnitFilter();
   const bool hide_no_samples = parent->GetHideNoSamples();
   const bool hide_array_values = parent->GetHideArrayValues();
-
+  const bool hide_bus_values = parent->GetHideBusValues();
   SignalList signal_list = doc->GetSignalList();
   // The signal list is sorted by name, so no sorting is needed.
   for (ISignal* signal : signal_list) {
@@ -201,10 +194,12 @@ void SignalListView::CreateFilterList() {
     if (hide_no_samples && signal->NofSamples() == 0) {
       continue;
     }
-    if (hide_array_values && signal->IsArray()) {
+    if (hide_array_values && signal->IsArrayValue()) {
       continue;
     }
-
+    if (hide_bus_values && signal->IsBusValue()) {
+      continue;
+    }
     filtered_list_.emplace_back(signal);
   }
 }
@@ -276,9 +271,8 @@ void SignalListView::OnItemActivated(wxListEvent& event) {
   RefreshItem(item);
 
   // Add item to the active display window
-  if (SignalWindow* signal_window = GetSignalWindow();
-      signal_window != nullptr) {
-    signal_window->UpdateDisplayWindow();
+  if (const MdfDocument* doc = GetDoc(); doc != nullptr) {
+    doc->UpdateDisplayWindow();
   }
 
 }

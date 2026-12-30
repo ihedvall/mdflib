@@ -2,12 +2,14 @@
 * Copyright 2025 Ingemar Hedvall
  * SPDX-License-Identifier: MIT
  */
+#include <chrono>
 #include <string>
 #include <filesystem>
 #include <iostream>
 
 #include <gtest/gtest.h>
 #include "samplequeue.h"
+#include "writecache.h"
 #include <mdf/mdfwriter.h>
 #include "mdf/ichannelgroup.h"
 #include "mdf/idatagroup.h"
@@ -65,6 +67,24 @@ TEST(MdfWriter, StopMeasurementDiscardsSamplesAfterStopTime) {
   ASSERT_NE(dg, nullptr);
   ASSERT_FALSE(dg->ChannelGroups().empty());
   EXPECT_EQ(dg->ChannelGroups().front()->NofSamples(), 3U);
+}
+
+TEST(MdfWriter, WriteCacheStopsWithoutDelay) {
+  auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf4Basic);
+  ASSERT_TRUE(writer);
+  ASSERT_TRUE(writer->Init(CreateTestFile("write_cache_stop.mf4")));
+  detail::WriteCache cache(*writer);
+  // Stop 0 to 100 us after the start, when the thread begins to wait
+  for (int i = 0; i < 5000; ++i) {
+    cache.Init();
+    const auto start = std::chrono::steady_clock::now();
+    while (std::chrono::steady_clock::now() - start <
+           std::chrono::nanoseconds(100 * (i % 1000))) {
+    }
+    cache.Exit();
+    ASSERT_LT(std::chrono::steady_clock::now() - start,
+              std::chrono::seconds(5));
+  }
 }
 
 TEST(MdfWriter, TestProperties) {

@@ -17,6 +17,7 @@
 #include "mdf/mdffactory.h"
 #include "mdf/mdflogstream.h"
 
+#include "platform.h"
 #include "sortingconfigadapter.h"
 
 using namespace std::filesystem;
@@ -59,7 +60,7 @@ void MdfTask::SaveMessage(std::string message) const {
 
 void MdfTask::CheckSourceFile() const {
   try {
-    const path source(SourceFile());
+    const path source(Platform::FilePath(SourceFile()));
     if (source.empty()) {
       throw std::runtime_error("Source filename is empty");
     }
@@ -79,21 +80,23 @@ void MdfTask::CheckSourceFile() const {
 
 void MdfTask::CheckDestinationFile() const {
   try {
-    const path dest(DestinationFile());
+    const path dest(Platform::FilePath(DestinationFile()));
     if (dest.empty()) {
       // Destination file must be set
       throw std::runtime_error("Destination file is empty");
     }
     // Create dessnation directory if it doesn't exist
     const path parent = dest.parent_path();
-    create_directories(parent);
+    if (!parent.empty()) {
+      create_directories(parent);
+    }
 
     if (exists(dest) && !OverwriteFile()) {
       throw std::runtime_error(
         "Destination file already exists and overwrite is disabled");
     }
 
-    const path source(SourceFile());
+    const path source(Platform::FilePath(SourceFile()));
     if (source == dest) {
       throw std::runtime_error(
         "Source and destination files cannot be the same"
@@ -110,12 +113,12 @@ void MdfTask::CheckDestinationFile() const {
 }
 
 void MdfTask::CheckSourceAndDestinationDiff() const {
-  const path source_path(SourceFile());
+  const path source_path(Platform::FilePath(SourceFile()));
   if (source_path.empty()) {
     throw std::runtime_error("The source path is empty.");
   }
 
-  const path destination_path(DestinationFile());
+  const path destination_path(Platform::FilePath(DestinationFile()));
   if (destination_path.empty()) {
     throw std::runtime_error("The destination path is empty.");
   }
@@ -123,14 +126,14 @@ void MdfTask::CheckSourceAndDestinationDiff() const {
   if (source_path == destination_path) {
     std::ostringstream temp;
     temp << "Source and destination path cannot be the same. Source: "
-         << source_path << ", Destination: " << destination_path;
+         << SourceFile() << ", Destination: " << DestinationFile();
     throw std::runtime_error(temp.str());
   }
 }
 
 void MdfTask::CreateSourceTempFile() {
   try {
-    const path source(SourceFile());
+    const path source(Platform::FilePath(SourceFile()));
     const path temp = RandomTempFile(source);
     if (temp == source) {
       throw std::runtime_error(
@@ -138,7 +141,7 @@ void MdfTask::CreateSourceTempFile() {
       );
     }
     copy(source, temp);
-    TempFile(temp.string());
+    TempFile(temp.native());
   } catch (const std::exception& err) {
     std::ostringstream oss;
     oss << "Creating a temporary file failed."
@@ -151,14 +154,14 @@ void MdfTask::CreateSourceTempFile() {
 
 void MdfTask::CreateDestinationTempFile() {
   try {
-    const path dest(DestinationFile());
+    const path dest(Platform::FilePath(DestinationFile()));
     const path temp = RandomTempFile(dest);
     if (temp == dest) {
       throw std::invalid_argument(
 "Cannot create temporary file with same path as the destination file. Path: "
     + DestinationFile() );
     }
-    TempFile(temp.string());
+    TempFile(temp.native());
   } catch (const std::exception& err) {
     std::ostringstream oss;
     oss << "Creating a temporary file failed."
@@ -170,8 +173,7 @@ void MdfTask::CreateDestinationTempFile() {
 }
 
 void MdfTask::CreateWriter() {
-  const path temp_path(TempFile());
-  if (temp_path.empty()) {
+  if (WTempFile().empty()) {
     throw std::invalid_argument("Temporary file path is empty. File: "
       + TempFile());
   }
@@ -184,7 +186,7 @@ void MdfTask::CreateWriter() {
   writer_->StorageType(StorageType());
   writer_->CompressData(CompressData());
 
-  const bool init = writer_->Init(temp_path.string());
+  const bool init = writer_->Init(WTempFile());
   if (!init) {
     throw std::runtime_error("Failed to initialize the writer. File: "
       + TempFile());
@@ -207,12 +209,12 @@ void MdfTask::CreateObserverForTopLevelChannels(
 
 void MdfTask::CopyTempFile() const {
   try {
-    const path temp(TempFile());
+    const path temp(Platform::FilePath(TempFile()));
     path dest;
-    if (!DestinationFile().empty()) {
-      dest = DestinationFile();
+    if (!WDestinationFile().empty()) {
+      dest = Platform::FilePath(DestinationFile());
     } else {
-      dest = SourceFile();
+      dest = Platform::FilePath(SourceFile());
     }
     if (exists(dest)) {
       if (OverwriteFile()) {
@@ -307,13 +309,13 @@ IChannelGroup* MdfTask::CopyChannelConfig(const IChannelGroup& source_cg,
 }
 
 void MdfTask::DeleteTempFile() {
-  if (TempFile().empty()) {
+  if (WTempFile().empty()) {
     return;
   }
   try {
-    const path temp(TempFile());
+    const path temp(Platform::FilePath(TempFile()));
     remove(temp);
-    TempFile("");
+    TempFile(std::wstring());
   } catch (const std::exception& err) {
     std::ostringstream oss;
     oss << "Deleting a temporary file failed."
@@ -327,7 +329,7 @@ void MdfTask::DeleteTempFile() {
 bool MdfTask::ValidateAllValues() {
   bool all_valid = true;
   try {
-    reader_ = MdfFactory::CreateMdfReader(TempFile());
+    reader_ = MdfFactory::CreateMdfReader(WTempFile());
     if (!reader_) {
       throw std::runtime_error("Failed to create the MDF reader.");
     }
@@ -406,7 +408,7 @@ void MdfTask::AddValidationResult() {
     if (!writer_) {
       throw std::runtime_error("Failed to create the MDF writer.");
     }
-    if (const bool init = writer_->Init(TempFile()); !init) {
+    if (const bool init = writer_->Init(WTempFile()); !init) {
       throw std::runtime_error("Failed to initialize the MDF writer.");
     }
     if (const bool new_file = writer_->IsFileNew(); new_file) {
@@ -443,12 +445,12 @@ void MdfTask::AddValidationResult() {
 }
 
 void MdfTask::ReadConfig() {
-  path source(SourceFile());
+  path source(Platform::FilePath(SourceFile()));
   if (!exists(source)) {
     throw std::runtime_error("Source file does not exist. File: "
       + SourceFile());
   }
-  reader_ = MdfFactory::CreateMdfReader(SourceFile());
+  reader_ = MdfFactory::CreateMdfReader(WSourceFile());
   if (!reader_) {
     throw std::runtime_error("Failed to create the reader object.");
   }

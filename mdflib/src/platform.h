@@ -6,6 +6,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
+#include <string>
 
 #ifndef INCLUDE_STD_FILESYSTEM_EXPERIMENTAL
 
@@ -47,6 +49,9 @@ int64_t ftell64(std::FILE *__stream);
 int fseek64(FILE *__stream, int64_t __off, int __whence);
 int fileopen(FILE **out, const char *__restrict __filename,
              const char *__restrict __modes);
+
+// Older libstdc++ versions can't convert between a wide file name and a path
+std::filesystem::path FilePath(const std::string &filename);
 
 }  // namespace Platform
 

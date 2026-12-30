@@ -13,12 +13,13 @@
 
 #include "mdf/mdflogstream.h"
 #include "mdf/csvwriter.h"
+#include "platform.h"
 
 using namespace std::filesystem;
 
 namespace mdf {
 void MdfToCsvTask::Run() {
-  orig_dest_ = DestinationFile();
+  orig_dest_ = WDestinationFile();
   try {
 
     Result(false);
@@ -39,7 +40,7 @@ void MdfToCsvTask::Run() {
         throw std::runtime_error("Read failure.");
       }
       for (CsvFileGroup& file_group : read_group.group_list) {
-        DestinationFile(file_group.csv_filename);
+        DestinationFile(file_group.csv_filename.native());
         CheckDestinationFile();
         CreateDestinationTempFile();
         CreateCsvFile(file_group);
@@ -130,7 +131,7 @@ void MdfToCsvTask::CreateCsvList() {
       ++group_no;
 
       // Create a CSV name
-      const path fullname(DestinationFile());
+      const path fullname(Platform::FilePath(DestinationFile()));
       const path dest_path = fullname.parent_path();
       const path stem = fullname.stem();
       const path ext = fullname.extension();
@@ -148,12 +149,12 @@ void MdfToCsvTask::CreateCsvList() {
         dest_file +=  std::to_string(group_no);
       } else if (cg_list.size() > 1) {
         dest_file += "_";
-        dest_file += cg_name;
+        dest_file += Platform::FilePath(cg_name);
       }
       dest_file += ext;
 
       CsvFileGroup group;
-      group.csv_filename = dest_file.string();
+      group.csv_filename = std::move(dest_file);
       group.channel_group = cg_group;
       CreateChannelObserverForChannelGroup(*dg_group, *cg_group,
         group.observer_list);
@@ -163,7 +164,8 @@ void MdfToCsvTask::CreateCsvList() {
     csv_list_.emplace_back(std::move(read_group));
   }
   if (csv_list_.size() == 1 && csv_list_[0].group_list.size() == 1) {
-    csv_list_[0].group_list[0].csv_filename = DestinationFile();
+    csv_list_[0].group_list[0].csv_filename =
+        Platform::FilePath(DestinationFile());
   }
 }
 
@@ -205,7 +207,7 @@ void MdfToCsvTask::CreateCsvFile(CsvFileGroup& file_group) const {
     return;
   }
 
-  CsvWriter writer(TempFile());
+  CsvWriter writer(WTempFile());
   if (!writer.IsOk()) {
     throw std::runtime_error("CSV writer failure.");
   }

@@ -11,7 +11,9 @@
 #include <iostream>
 #include <limits>
 #include <type_traits>
+#include <mdf/mdfhelper.h>
 #include <mdf/mdflogstream.h>
+#include "platform.h"
 
 using namespace std::filesystem;
 
@@ -92,20 +94,18 @@ bool EngText(const mdf::IChannelObserver& obs, uint64_t sample,
 
 namespace mdf {
 
+CsvWriter::CsvWriter(const std::wstring& filename)
+: CsvWriter(MdfHelper::Utf16ToUtf8(filename)) {
+}
+
 CsvWriter::CsvWriter(const std::string& filename)
-: dest_filename_(filename) {
+: dest_filename_(Platform::FilePath(filename)) {
   try {
-    path fullname(filename);
-    path parent_path = fullname.parent_path();
-    parent_path_ = parent_path.string();
-    name_ = fullname.filename().string();
+    path parent_path = dest_filename_.parent_path();
+    temp_filename_ = temp_directory_path() / dest_filename_.filename();
 
-    path temp_path = temp_directory_path();
-    temp_path.append(name_);
-    temp_filename_ = temp_path.string();
-
-    if (!exists(parent_path_)) {
-      create_directories(parent_path_);
+    if (!parent_path.empty() && !exists(parent_path)) {
+      create_directories(parent_path);
     }
 
     is_ok_ = true;

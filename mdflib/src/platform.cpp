@@ -77,5 +77,13 @@ int fileopen(std::FILE **out, const char *__restrict __filename,
 #endif
 }
 
+std::filesystem::path FilePath(const std::string &filename) {
+#if (_WIN32)
+  return mdf::MdfHelper::Utf8ToUtf16(filename);
+#else
+  return filename;
+#endif
+}
+
 }  // namespace Platform
 

@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <filesystem>
 #include <string>
 #include <deque>
 
@@ -16,7 +17,7 @@ namespace mdf {
 
 struct CsvFileGroup {
   IChannelGroup* channel_group = nullptr;
-  std::string csv_filename;
+  std::filesystem::path csv_filename;
   ChannelObserverList observer_list;
 };
 
@@ -32,7 +33,7 @@ public:
 
   void Run() override;
 private:
-  std::string orig_dest_;
+  std::wstring orig_dest_;
   std::deque<CsvReadGroup> csv_list_;
   void CreateCsvList();
   void CreateCsvFile(CsvFileGroup& group) const;

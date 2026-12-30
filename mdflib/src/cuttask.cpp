@@ -168,6 +168,12 @@ void CutTask::CutFile() {
         writer_->StartMeasurement(timestamp);
       } else {
         writer_->StartMeasurement(start_time);
+        if (source_time != nullptr &&
+            source_time->GetTimeType() == timetype::kLocalTime) {
+          // Only the header, the sample times are relative to the numeric time
+          LocalTimestamp timestamp(start_time);
+          dest_header->StartTime(timestamp);
+        }
       }
       reader_->ReadData(*source_dg);
       uint64_t stop_time = start_time;

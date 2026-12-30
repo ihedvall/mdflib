@@ -156,6 +156,12 @@ void SortingTask::SortFile() {
         writer_->StartMeasurement(timestamp);
       } else {
         writer_->StartMeasurement(start_time_);
+        if (source_time != nullptr &&
+            source_time->GetTimeType() == timetype::kLocalTime) {
+          // Only the header, the sample times are relative to the numeric time
+          LocalTimestamp timestamp(start_time_);
+          dest_header->StartTime(timestamp);
+        }
       }
       reader_->ReadData(*source_dg);
       uint64_t stop_time = start_time_;

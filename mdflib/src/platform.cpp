@@ -66,7 +66,7 @@ int fseek64(std::FILE *__stream, int64_t __off, int __whence) {
 int fileopen(std::FILE **out, const char *__restrict __filename,
              const char *__restrict __modes) {
   *out = nullptr;
-#if (_MSC_VER)
+#if (_WIN32)
   return _wfopen_s(out, mdf::MdfHelper::Utf8ToUtf16(__filename).c_str(), mdf::MdfHelper::Utf8ToUtf16(__modes).c_str());
 #else
   *out = fopen(__filename, __modes);

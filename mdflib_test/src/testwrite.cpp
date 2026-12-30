@@ -642,6 +642,48 @@ TEST_F(TestWrite, Mdf4WriteAT) {  // NOLINT
   }
 }
 
+TEST_F(TestWrite, Mdf4AttachmentPath) {  // NOLINT
+  if (kSkipTest) {
+    GTEST_SKIP();
+  }
+  const std::string text = "Attachment";
+  const path dest_file = path(kTestDir) / L"\u7d50\u679c.txt";
+  const path mdf_file = path(kTestDir) / "at4_path.mf4";
+
+  for (const bool compress : {false, true}) {
+    // The uncompressed file is read with fopen, the compressed one by Deflate
+    const path source_file =
+        path(kTestDir) / (compress ? L"\u6e2c\u5b9a.txt" : L"source.txt");
+    std::ofstream(source_file) << text;
+    auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf4Basic);
+    ASSERT_TRUE(writer->Init(mdf_file.string()));
+    auto* attachment = writer->Header()->CreateAttachment();
+    ASSERT_TRUE(attachment != nullptr);
+    attachment->IsEmbedded(true);
+    attachment->IsCompressed(compress);
+    attachment->FileName(MdfHelper::Utf16ToUtf8(source_file.wstring()));
+    writer->InitMeasurement();
+    writer->FinalizeMeasurement();
+    writer.reset();
+    // Fails on Windows if the writer still has the file open
+    std::error_code err;
+    EXPECT_TRUE(remove(source_file, err)) << err.message();
+
+    MdfReader reader(mdf_file.string());
+    ASSERT_TRUE(reader.ReadMeasurementInfo());
+    const auto at_list = reader.GetHeader()->Attachments();
+    ASSERT_EQ(at_list.size(), 1);
+    EXPECT_TRUE(reader.ExportAttachmentData(
+        *at_list[0], MdfHelper::Utf16ToUtf8(dest_file.wstring())));
+    std::string dest_text;
+    std::ifstream(dest_file) >> dest_text;
+    EXPECT_EQ(dest_text, text);
+    reader.Close();
+    remove(dest_file);
+    remove(mdf_file);
+  }
+}
+
 TEST_F(TestWrite, Mdf4WriteEV) {  // NOLINT
   if (kSkipTest) {
     GTEST_SKIP();

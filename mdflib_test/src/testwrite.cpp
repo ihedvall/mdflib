@@ -407,6 +407,25 @@ TEST_F(TestWrite, Mdf4JapanesePath) {  // NOLINT
     }
 }
 
+TEST_F(TestWrite, ReaderFilename) {  // NOLINT
+  if (kSkipTest) {
+    GTEST_SKIP();
+  }
+  for (const std::wstring name : {L"reader", L"\u6e2c\u5b9a"}) {
+    const path mdf_file = path(kTestDir) / (name + L".mf4");
+    auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf4Basic);
+    ASSERT_TRUE(writer->Init(mdf_file.wstring()));
+    ASSERT_TRUE(writer->InitMeasurement());
+    ASSERT_TRUE(writer->FinalizeMeasurement());
+
+    const MdfReader reader(mdf_file.wstring());
+    ASSERT_TRUE(reader.IsOk());
+    EXPECT_EQ(reader.Filename(), writer->Filename());
+    EXPECT_EQ(reader.GetFile()->Name(), MdfHelper::Utf16ToUtf8(name));
+    EXPECT_TRUE(IsMdfFile(reader.Filename()));
+  }
+}
+
 TEST_F(TestWrite, Mdf4WriteHD) {  // NOLINT
   if (kSkipTest) {
     GTEST_SKIP();

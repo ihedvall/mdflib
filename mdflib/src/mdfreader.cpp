@@ -41,11 +41,12 @@ bool IsMdfFile(const std::string &filename) {
   std::filebuf file;
 
   try {
-    const auto file_size = fs::file_size(filename);
+    const path fullname(Platform::FilePath(filename));
+    const auto file_size = fs::file_size(fullname);
     if (file_size <= 64) {
       return false;
     }
-    file.open(filename, std::ios_base::in | std::ios_base::binary);
+    file.open(fullname, std::ios_base::in | std::ios_base::binary);
   } catch (const std::exception&) {
     return false;
   }
@@ -743,15 +744,6 @@ bool MdfReader::ReadVlsdData(IDataGroup &data_group,
 }
 
 std::string MdfReader::Filename() const {
-  try {
-    const path fname(filename_);
-    std::ostringstream temp;
-    temp << fname;
-    return temp.str();
-  }
-  catch (const std::exception &) {
-
-  }
   return MdfHelper::Utf16ToUtf8(filename_);
 }
 

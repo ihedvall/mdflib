@@ -131,7 +131,7 @@ void MdfToCsvTask::CreateCsvList() {
       ++group_no;
 
       // Create a CSV name
-      const path fullname(Platform::FilePath(DestinationFile()));
+      const path fullname(Platform::FilePath(WDestinationFile()));
       const path dest_path = fullname.parent_path();
       const path stem = fullname.stem();
       const path ext = fullname.extension();
@@ -165,7 +165,7 @@ void MdfToCsvTask::CreateCsvList() {
   }
   if (csv_list_.size() == 1 && csv_list_[0].group_list.size() == 1) {
     csv_list_[0].group_list[0].csv_filename =
-        Platform::FilePath(DestinationFile());
+        Platform::FilePath(WDestinationFile());
   }
 }
 

@@ -52,6 +52,7 @@ int fileopen(FILE **out, const char *__restrict __filename,
 
 // Older libstdc++ versions can't convert between a wide file name and a path
 std::filesystem::path FilePath(const std::string &filename);
+std::filesystem::path FilePath(const std::wstring &filename);
 
 }  // namespace Platform
 

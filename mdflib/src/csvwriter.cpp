@@ -94,11 +94,11 @@ bool EngText(const mdf::IChannelObserver& obs, uint64_t sample,
 
 namespace mdf {
 
-CsvWriter::CsvWriter(const std::wstring& filename)
-: CsvWriter(MdfHelper::Utf16ToUtf8(filename)) {
+CsvWriter::CsvWriter(const std::string& filename)
+: CsvWriter(MdfHelper::Utf8ToUtf16(filename)) {
 }
 
-CsvWriter::CsvWriter(const std::string& filename)
+CsvWriter::CsvWriter(const std::wstring& filename)
 : dest_filename_(Platform::FilePath(filename)) {
   try {
     path parent_path = dest_filename_.parent_path();

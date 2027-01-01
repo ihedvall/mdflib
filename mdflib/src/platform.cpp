@@ -85,5 +85,13 @@ std::filesystem::path FilePath(const std::string &filename) {
 #endif
 }
 
+std::filesystem::path FilePath(const std::wstring &filename) {
+#if (_WIN32)
+  return filename;
+#else
+  return mdf::MdfHelper::Utf16ToUtf8(filename);
+#endif
+}
+
 }  // namespace Platform
 

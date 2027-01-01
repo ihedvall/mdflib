@@ -135,6 +135,52 @@ TEST_F(TestAppend, Mdf3AppendTest) {
 }
 
 
+TEST_F(TestAppend, Mdf3AppendOldHeader) {
+  if (kSkipTest) {
+    GTEST_SKIP();
+  }
+  path mdf_file(kTestDir);
+  mdf_file.append("old_header.mf3");
+  const auto write = [&] {
+    auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf3Basic);
+    ASSERT_TRUE(writer->Init(mdf_file.string()));
+    auto* group = MdfWriter::CreateChannelGroup(writer->CreateDataGroup());
+    auto* master = MdfWriter::CreateChannel(group);
+    master->Name("Time");
+    master->Type(ChannelType::Master);
+    master->DataType(ChannelDataType::FloatLe);
+    master->DataBytes(8);
+    const uint64_t start = MdfHelper::NowNs();
+    ASSERT_TRUE(writer->InitMeasurement());
+    writer->StartMeasurement(start);
+    writer->SaveSample(*group, start);
+    writer->StopMeasurement(start);
+    ASSERT_TRUE(writer->FinalizeMeasurement());
+  };
+  write();
+  // MDF 3.00 and 3.10 have a 164 byte HD block at position 64. Here, the time
+  // stamp fields after it become the place of the next block.
+  const std::string next_block(44, 'x');
+  {
+    std::fstream file(mdf_file, std::ios::in | std::ios::out | std::ios::binary);
+    const uint16_t block_size = 164;
+    file.seekp(64 + 2);
+    file.write(reinterpret_cast<const char*>(&block_size), sizeof(block_size));
+    file.seekp(64 + 164);
+    file << next_block;
+  }
+  write();
+
+  std::ifstream file(mdf_file, std::ios::binary);
+  file.seekg(64 + 164);
+  std::string bytes(next_block.size(), '\0');
+  file.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+  EXPECT_EQ(bytes, next_block);
+  MdfReader reader(mdf_file.string());
+  ASSERT_TRUE(reader.ReadEverythingButData());
+  EXPECT_EQ(reader.GetHeader()->DataGroups().size(), 2);
+}
+
 TEST_F(TestAppend, Mdf4AppendTest) {
   if (kSkipTest) {
     GTEST_SKIP();

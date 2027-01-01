@@ -197,10 +197,13 @@ uint64_t Hd3Block::Write(std::streambuf& buffer) {
   bytes += WriteStr(buffer, organisation_, 32);
   bytes += WriteStr(buffer, project_, 32);
   bytes += WriteStr(buffer, subject_, 32);
-  bytes += WriteNumber(buffer, timestamp_.local_timestamp_);
-  bytes += WriteNumber(buffer, timestamp_.utc_offset_);
-  bytes += WriteNumber(buffer, timestamp_.time_quality_);
-  bytes += WriteStr(buffer, timestamp_.timer_id_, 32);
+  // MDF 3.00 and 3.10 have no time stamp fields, the next block starts here
+  if (block_size_ > bytes) {
+    bytes += WriteNumber(buffer, timestamp_.local_timestamp_);
+    bytes += WriteNumber(buffer, timestamp_.utc_offset_);
+    bytes += WriteNumber(buffer, timestamp_.time_quality_);
+    bytes += WriteStr(buffer, timestamp_.timer_id_, 32);
+  }
 
   if (!update) {
     UpdateBlockSize(buffer, bytes);

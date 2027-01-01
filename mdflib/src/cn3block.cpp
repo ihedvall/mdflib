@@ -194,8 +194,8 @@ uint64_t Cn3Block::Read(std::streambuf& buffer) {
   uint64_t bytes = ReadHeader3(buffer);
   bytes += ReadLinks3(buffer, 5);
   bytes += ReadNumber(buffer, channel_type_);
-  bytes += ReadStr(buffer, short_name_, 32);
-  bytes += ReadStr(buffer, description_, 128);
+  bytes += ReadText3(buffer, short_name_, 32);
+  bytes += ReadText3(buffer, description_, 128);
   bytes += ReadNumber(buffer, start_offset_);
   bytes += ReadNumber(buffer, nof_bits_);
   bytes += ReadNumber(buffer, signal_type_);

@@ -221,7 +221,7 @@ uint64_t Cc3Block::Read(std::streambuf& buffer) {
   bytes += ReadBool(buffer, range_valid_);
   bytes += ReadNumber(buffer, min_);
   bytes += ReadNumber(buffer, max_);
-  bytes += ReadStr(buffer, unit_, 20);
+  bytes += ReadText3(buffer, unit_, 20);
   bytes += ReadNumber(buffer, conversion_type_);
   if (bytes < block_size_) {
     bytes += ReadNumber(buffer, nof_values_);
@@ -271,7 +271,7 @@ uint64_t Cc3Block::Read(std::streambuf& buffer) {
         for (uint16_t par = 0; par < nof_values_; ++par) {
           TextConversion cc;
           bytes += ReadNumber(buffer, cc.value);
-          bytes += ReadStr(buffer, cc.text, 32);
+          bytes += ReadText3(buffer, cc.text, 32);
           text_conversion_list_.emplace_back(cc);
         }
         break;

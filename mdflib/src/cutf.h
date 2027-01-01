@@ -56,6 +56,7 @@ size_t wchartoutf8(const wchar_t* s, size_t inSize, char* out, size_t outsize);
 //
 size_t wcharztoutf8(const wchar_t* s, char* out, size_t outsize);
 
+uint8_t* cutf_find_invalid(uint8_t* start, uint8_t* end);
 int      cutf_is_valid(uint8_t* start, uint8_t* end);
 int      cutf_starts_with_bom(uint8_t* start, uint8_t* end);
 uint8_t* cutf_append(uint32_t cp, uint8_t* result, size_t* remain);

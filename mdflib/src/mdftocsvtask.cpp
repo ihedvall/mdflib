@@ -13,7 +13,6 @@
 
 #include "mdf/mdflogstream.h"
 #include "mdf/csvwriter.h"
-#include "platform.h"
 
 using namespace std::filesystem;
 
@@ -131,7 +130,7 @@ void MdfToCsvTask::CreateCsvList() {
       ++group_no;
 
       // Create a CSV name
-      const path fullname(Platform::FilePath(WDestinationFile()));
+      const path fullname(WDestinationFile());
       const path dest_path = fullname.parent_path();
       const path stem = fullname.stem();
       const path ext = fullname.extension();
@@ -149,7 +148,7 @@ void MdfToCsvTask::CreateCsvList() {
         dest_file +=  std::to_string(group_no);
       } else if (cg_list.size() > 1) {
         dest_file += "_";
-        dest_file += Platform::FilePath(cg_name);
+        dest_file += MdfHelper::Utf8ToUtf16(cg_name);
       }
       dest_file += ext;
 
@@ -164,8 +163,7 @@ void MdfToCsvTask::CreateCsvList() {
     csv_list_.emplace_back(std::move(read_group));
   }
   if (csv_list_.size() == 1 && csv_list_[0].group_list.size() == 1) {
-    csv_list_[0].group_list[0].csv_filename =
-        Platform::FilePath(WDestinationFile());
+    csv_list_[0].group_list[0].csv_filename = WDestinationFile();
   }
 }
 

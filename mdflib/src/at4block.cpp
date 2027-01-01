@@ -241,7 +241,7 @@ void At4Block::ReadData(std::streambuf& buffer,
   SetFilePosition(buffer, data_position_);
   if (IsEmbedded()) {
     std::filebuf dest;
-    dest.open(Platform::FilePath(dest_file),
+    dest.open(path(MdfHelper::Utf8ToUtf16(dest_file)),
               std::ios_base::out | std::ios_base::trunc | std::ios_base::binary);
     if (!dest.is_open()) {
       throw std::ios_base::failure("Failed to open the destination file");
@@ -284,7 +284,7 @@ void At4Block::ReadData(std::streambuf& buffer,
     }
   } else {
     // Need to copy the source file
-    std::ifstream source(Platform::FilePath(filename_),
+    std::ifstream source(path(MdfHelper::Utf8ToUtf16(filename_)),
                          std::ios_base::in | std::ios_base::binary);
     if (!source.is_open()) {
       throw std::runtime_error("Failed to open the source file.");

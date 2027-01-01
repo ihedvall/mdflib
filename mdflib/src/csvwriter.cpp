@@ -13,7 +13,6 @@
 #include <type_traits>
 #include <mdf/mdfhelper.h>
 #include <mdf/mdflogstream.h>
-#include "platform.h"
 
 using namespace std::filesystem;
 
@@ -98,9 +97,9 @@ CsvWriter::CsvWriter(const std::string& filename)
 : CsvWriter(MdfHelper::Utf8ToUtf16(filename)) {
 }
 
-CsvWriter::CsvWriter(const std::wstring& filename)
-: dest_filename_(Platform::FilePath(filename)) {
+CsvWriter::CsvWriter(const std::wstring& filename) {
   try {
+    dest_filename_ = filename;
     path parent_path = dest_filename_.parent_path();
     temp_filename_ = temp_directory_path() / dest_filename_.filename();
 

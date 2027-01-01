@@ -9,6 +9,7 @@
 #include <cstring>
 #include <iomanip>
 
+#include "mdf/mdfhelper.h"
 #include "mdf/mdflogstream.h"
 #include "platform.h"
 
@@ -248,7 +249,7 @@ bool CreateMd5FileChecksum(const std::string &file, std::vector<uint8_t> &md5) {
   }
 
   try {
-    fs::path p(Platform::FilePath(file));
+    fs::path p(MdfHelper::Utf8ToUtf16(file));
     if (fs::exists(p)) {
       std::FILE *f = nullptr;
       Platform::fileopen(&f, file.c_str(), "rb");

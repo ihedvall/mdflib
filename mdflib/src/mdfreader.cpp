@@ -41,7 +41,7 @@ bool IsMdfFile(const std::string &filename) {
   std::filebuf file;
 
   try {
-    const path fullname(Platform::FilePath(filename));
+    const path fullname(MdfHelper::Utf8ToUtf16(filename));
     const auto file_size = fs::file_size(fullname);
     if (file_size <= 64) {
       return false;

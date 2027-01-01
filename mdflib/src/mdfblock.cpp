@@ -619,6 +619,11 @@ std::string MdfBlock::MdText() const {
 }
 
 uint64_t MdfBlock::Write(std::streambuf& buffer) {
+  if (FilePosition() > 0) {
+    // Already in the file. The LD and DV blocks have no own Write() function
+    // and end up here when the file is appended.
+    return BlockLength();
+  }
   SetLastFilePosition(buffer);
   file_position_ = GetFilePosition(buffer);
 

@@ -14,6 +14,13 @@
 #include <iomanip>
 #include <sstream>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 #include "littlebuffer.h"
 #include "cutf.h"
 
@@ -327,6 +334,19 @@ std::string MdfHelper::Utf16ToUtf8(const std::wstring &utf16) {
 
 std::wstring MdfHelper::Utf8ToUtf16(const std::string &utf8) {
   if (utf8.empty()) return {};
+#ifdef _WIN32
+  // Text that isn't valid UTF-8 is probably an ANSI file name
+  std::wstring wide(utf8.size() + 1, L'\0');
+  for (const UINT code_page : {CP_UTF8, CP_ACP}) {
+    const int count = MultiByteToWideChar(code_page, MB_ERR_INVALID_CHARS,
+                                          utf8.c_str(), -1, wide.data(),
+                                          static_cast<int>(wide.size()));
+    if (count > 0) {
+      wide.resize(count - 1);  // Without the terminating null
+      return wide;
+    }
+  }
+#endif
   return utf8towide(utf8);
 }
 

@@ -28,7 +28,7 @@ using ChannelObserverList = std::vector<ChannelObserverPtr>;
  *
  * Check if a file is an MDF file. The function reads the first 64
  * bytes (ID block) of the file and test if it is an MDF file.
- * @param filename Full path to the file.
+ * @param filename Full path to the file (UTF-8).
  * @return True if this is a MDF file.
  */
 [[nodiscard]] bool IsMdfFile(const std::string& filename);

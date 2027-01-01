@@ -165,12 +165,12 @@ void CreateFileList::ConvertMdfFile(const std::string& file) {
       }
 
       bool existing; // Check if CSV already exist
-      std::string csv_file;
+      path::string_type csv_file;
       try {
         path fullname(output_path_);
         fullname.append(StripName(csv_name.str()));
         fullname.concat(".csv");
-        csv_file = fullname.string();
+        csv_file = fullname.native();
         existing = exists(csv_file);
       } catch (const std::exception& err) {
         MDF_ERROR() << "CSV path error. Error: " << err.what();

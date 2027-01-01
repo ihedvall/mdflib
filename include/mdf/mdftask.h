@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "mdf/mdfenumerates.h"
+#include "mdf/mdfhelper.h"
 #include "mdf/mdfreader.h"
 #include "mdf/mdfwriter.h"
 
@@ -20,20 +21,39 @@ class MdfTask {
 public:
   virtual ~MdfTask();
 
-  void SourceFile(std::string source_file) {
+  // A std::string file name is UTF-8, as in MdfReader and MdfWriter
+  void SourceFile(const std::string& source_file) {
+    source_file_ = MdfHelper::Utf8ToUtf16(source_file);
+  }
+  void SourceFile(std::wstring source_file) {
     source_file_ = std::move(source_file);
   }
-  [[nodiscard]] const std::string& SourceFile() const { return source_file_; }
+  [[nodiscard]] std::string SourceFile() const {
+    return MdfHelper::Utf16ToUtf8(source_file_);
+  }
+  [[nodiscard]] const std::wstring& WSourceFile() const { return source_file_; }
 
-  void DestinationFile(std::string dest_file) {
+  void DestinationFile(const std::string& dest_file) {
+    destination_file_ = MdfHelper::Utf8ToUtf16(dest_file);
+  }
+  void DestinationFile(std::wstring dest_file) {
     destination_file_ = std::move(dest_file);
   }
-  [[nodiscard]] const std::string& DestinationFile() const { return destination_file_; }
+  [[nodiscard]] std::string DestinationFile() const {
+    return MdfHelper::Utf16ToUtf8(destination_file_);
+  }
+  [[nodiscard]] const std::wstring& WDestinationFile() const { return destination_file_; }
 
-  void TempFile(std::string temp_file) {
+  void TempFile(const std::string& temp_file) {
+    temp_file_ = MdfHelper::Utf8ToUtf16(temp_file);
+  }
+  void TempFile(std::wstring temp_file) {
     temp_file_ = std::move(temp_file);
   }
-  [[nodiscard]] const std::string& TempFile() const { return temp_file_; }
+  [[nodiscard]] std::string TempFile() const {
+    return MdfHelper::Utf16ToUtf8(temp_file_);
+  }
+  [[nodiscard]] const std::wstring& WTempFile() const { return temp_file_; }
 
   void StorageType(MdfStorageType storage_type) { storage_type_ = storage_type; }
   [[nodiscard]] MdfStorageType StorageType() const { return storage_type_; }
@@ -109,9 +129,9 @@ protected:
 
   
 private:
-  std::string source_file_;
-  std::string destination_file_;
-  std::string temp_file_;
+  std::wstring source_file_;
+  std::wstring destination_file_;
+  std::wstring temp_file_;
 
   mutable bool result_ = false;
   mutable bool error_ = false;

@@ -54,13 +54,10 @@ void CutTask::Run() {
 }
 
 void CutTask::CutFile() {
-  const std::string& source_path = SourceFile();
-  const std::string& destination_path = DestinationFile();
-  const std::string& temp_path = TempFile();
   try {
-    if (source_path.empty()
-       || destination_path.empty()
-       || temp_path.empty()) {
+    if (WSourceFile().empty()
+       || WDestinationFile().empty()
+       || WTempFile().empty()) {
       throw std::runtime_error("Invalid (empty) file names.");
     }
     if (!reader_ || !writer_) {

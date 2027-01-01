@@ -8,6 +8,13 @@
 #include <boost/locale.hpp>
 #include <filesystem>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 using namespace std::filesystem;
 using namespace boost::locale;
 namespace mdf::test {
@@ -230,6 +237,15 @@ TEST(MdfHelperTest, Utf8ToUtf16OutsideBmp) {
   EXPECT_EQ(MdfHelper::Utf8ToUtf16("\xF0\xA0\xAE\xB7\xE7\x94\xB0"),
             L"\U00020BB7\u7530");
 }
+
+#ifdef _WIN32
+TEST(MdfHelperTest, Utf8ToUtf16AnsiFileName) {
+  if (GetACP() != 1252) {
+    GTEST_SKIP();
+  }
+  EXPECT_EQ(MdfHelper::Utf8ToUtf16("M\xE4rz.mf4"), L"M\u00e4rz.mf4");
+}
+#endif
 
 TEST(MdfHelperTest, ComputerUseLittleEndian) {
   EXPECT_TRUE(MdfHelper::ComputerUseLittleEndian());

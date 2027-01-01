@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <filesystem>
 #include <string>
 #include <fstream>
 
@@ -15,7 +16,8 @@ namespace mdf {
 class CsvWriter final {
  public:
   CsvWriter() = delete;
-  explicit CsvWriter(const std::string& filename);
+  explicit CsvWriter(const std::string& filename); ///< UTF-8 file name
+  explicit CsvWriter(const std::wstring& filename);
   ~CsvWriter();
   [[nodiscard]] bool IsOk() const { return is_ok_; }
 
@@ -23,10 +25,8 @@ class CsvWriter final {
   bool Convert( mdf::ChannelObserverList& observer_list );
 
  protected:
-  std::string dest_filename_;
-  std::string temp_filename_;
-  std::string parent_path_;
-  std::string name_;         ///< File name without path
+  std::filesystem::path dest_filename_;
+  std::filesystem::path temp_filename_;
   bool is_ok_ = false;
   std::ofstream file_;
   char delimiter_ = ';';

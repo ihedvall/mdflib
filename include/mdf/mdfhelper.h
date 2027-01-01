@@ -230,7 +230,11 @@ class MdfHelper {
 
   /** \brief Converts a wide UTF16 string to an UTF8 string. */
   static std::string Utf16ToUtf8(const std::wstring &utf16);
-  /** \brief Converts a wide UTF8 string to an UTF16 string. */
+  /** \brief Converts a wide UTF8 string to an UTF16 string.
+   *
+   * On Windows, text that isn't valid UTF8 is read in the ANSI code page,
+   * so that ANSI file names still work.
+   */
   static std::wstring Utf8ToUtf16(const std::string &utf8);
   /** \brief Returns tru if this computer uses Little Endian. */
   static bool ComputerUseLittleEndian();

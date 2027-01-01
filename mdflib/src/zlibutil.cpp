@@ -83,7 +83,7 @@ bool Deflate(const std::string& filename, ByteArray& buf_out) {
     uint64_t size = fs::file_size(name);
 
     std::filebuf file;
-    file.open(name.string(), std::ios_base::in | std::ios_base::binary);
+    file.open(name, std::ios_base::in | std::ios_base::binary);
     if (!file.is_open()) {
       return false;
     }

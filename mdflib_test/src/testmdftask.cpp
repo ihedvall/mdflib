@@ -342,6 +342,66 @@ TEST_F(TestMdfTask, TestMdf3Source) {
   }
 }
 
+TEST_F(TestMdfTask, TestUnicodePath) {
+  path test_dir(kTestDir);
+  test_dir.append(L"\u6e2c\u5b9a");  // Japanese for measurement
+  create_directories(test_dir);
+  const std::string source_file =
+      MdfHelper::Utf16ToUtf8((test_dir / L"\u8eca\u4e21.mf4").wstring());
+  {
+    auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf4Basic);
+    ASSERT_TRUE(writer->Init(source_file));
+    auto* data_group = writer->Header()->CreateDataGroup();
+    std::vector<IChannelGroup*> group_list;
+    for (const std::wstring name : {L"\u901f\u5ea6", L"Speed"}) {
+      auto* group = data_group->CreateChannelGroup(
+          MdfHelper::Utf16ToUtf8(name));
+      auto* master = group->CreateChannel("Time");
+      master->Type(ChannelType::Master);
+      master->Sync(ChannelSyncType::Time);
+      master->DataType(ChannelDataType::FloatLe);
+      master->DataBytes(8);
+      group_list.push_back(group);
+    }
+    ASSERT_TRUE(writer->InitMeasurement());
+    const uint64_t start = MdfHelper::NowNs();
+    writer->StartMeasurement(start);
+    for (auto* group : group_list) {
+      writer->SaveSample(*group, start);
+    }
+    writer->StopMeasurement(start);
+    ASSERT_TRUE(writer->FinalizeMeasurement());
+  }
+
+  for (const auto type : {MdfTaskType::MdfValidatingTask,
+                          MdfTaskType::MdfSortingTask,
+                          MdfTaskType::MdfCuttingTask,
+                          MdfTaskType::MdfConvertToCsvTask}) {
+    const bool csv = type == MdfTaskType::MdfConvertToCsvTask;
+    const path dest_file = test_dir / (csv ? L"\u7d50\u679c.csv"
+                                           : L"\u7d50\u679c.mf4");
+    auto task = MdfFactory::CreateTask(type);
+    ASSERT_TRUE(task);
+    task->MaxTime(1.0);
+    task->SourceFile(source_file);
+    task->DestinationFile(MdfHelper::Utf16ToUtf8(dest_file.wstring()));
+    task->Run();
+    EXPECT_TRUE(task->Result());
+    // The CSV task adds the group name
+    EXPECT_TRUE(remove(csv ? test_dir / L"\u7d50\u679c_\u901f\u5ea6.csv"
+                           : dest_file));
+  }
+
+  // A destination file without folder is saved in the current directory
+  auto task = MdfFactory::CreateTask(MdfTaskType::MdfSortingTask);
+  ASSERT_TRUE(task);
+  task->SourceFile(source_file);
+  task->DestinationFile("mdflib_task_without_folder.mf4");
+  task->Run();
+  ASSERT_TRUE(task->Result());
+  EXPECT_TRUE(remove(path("mdflib_task_without_folder.mf4")));
+}
+
 TEST_F(TestMdfTask, TestSdText) {
   path source_file(kTestDir);
   source_file.append("sd_text.mf4");

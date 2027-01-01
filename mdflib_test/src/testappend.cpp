@@ -254,31 +254,34 @@ TEST_F(TestAppend, Mdf4AppendTest) {
   reader.Close();
 }
 
+// Appends a measurement with five samples and only a time channel
+static void AppendTimeChannel(const path& mdf_file) {
+  auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf4Basic);
+  ASSERT_TRUE(writer->Init(mdf_file.string()));
+  auto* group = writer->Header()->CreateDataGroup()->CreateChannelGroup();
+  auto* master = group->CreateChannel();
+  master->Name("Time");
+  master->Type(ChannelType::Master);
+  master->Sync(ChannelSyncType::Time);
+  master->DataType(ChannelDataType::FloatLe);
+  master->DataBytes(8);
+  writer->PreTrigTime(0);
+  ASSERT_TRUE(writer->InitMeasurement());
+  writer->StartMeasurement(0);
+  for (uint64_t sample = 0; sample < 5; ++sample) {
+    writer->SaveSample(*group, sample * 1'000'000'000);
+  }
+  writer->StopMeasurement(5'000'000'000);
+  ASSERT_TRUE(writer->FinalizeMeasurement());
+}
+
 TEST_F(TestAppend, Mdf4AppendUnfinalized) {
   if (kSkipTest) {
     GTEST_SKIP();
   }
   path mdf_file(kTestDir);
   mdf_file.append("unfinalized.mf4");
-  {
-    auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf4Basic);
-    ASSERT_TRUE(writer->Init(mdf_file.string()));
-    auto* group = writer->Header()->CreateDataGroup()->CreateChannelGroup();
-    auto* master = group->CreateChannel();
-    master->Name("Time");
-    master->Type(ChannelType::Master);
-    master->Sync(ChannelSyncType::Time);
-    master->DataType(ChannelDataType::FloatLe);
-    master->DataBytes(8);
-    writer->PreTrigTime(0);
-    ASSERT_TRUE(writer->InitMeasurement());
-    writer->StartMeasurement(0);
-    for (uint64_t sample = 0; sample < 5; ++sample) {
-      writer->SaveSample(*group, sample * 1'000'000'000);
-    }
-    writer->StopMeasurement(5'000'000'000);
-    ASSERT_TRUE(writer->FinalizeMeasurement());
-  }
+  ASSERT_NO_FATAL_FAILURE(AppendTimeChannel(mdf_file));
   {
     // Mark the file as not finalized, like a logger file with the CG and DT
     // block flagged for an update.
@@ -312,6 +315,68 @@ TEST_F(TestAppend, Mdf4AppendUnfinalized) {
   EXPECT_EQ(read_bytes(), before);
 }
 
+TEST_F(TestAppend, Mdf4AppendColumnData) {
+  if (kSkipTest) {
+    GTEST_SKIP();
+  }
+  path mdf_file(kTestDir);
+  mdf_file.append("column_data.mf4");
+
+  // mdflib writes no column data. With one channel the DT block holds the same
+  // bytes as a DV block, which the DG block links directly or through an LD.
+  for (const bool use_ld : {false, true}) {
+    remove(mdf_file);
+    ASSERT_NO_FATAL_FAILURE(AppendTimeChannel(mdf_file));
+    int64_t dg_position = 0;
+    int64_t data_position = 0;
+    {
+      MdfReader reader(mdf_file.string());
+      ASSERT_TRUE(reader.ReadEverythingButData());
+      const auto* dg4 = dynamic_cast<const detail::Dg4Block*>(
+          reader.GetFile()->Header()->DataGroups().front());
+      ASSERT_TRUE(dg4 != nullptr);
+      dg_position = dg4->FilePosition();
+      data_position = dg4->Link(2);
+      ASSERT_GT(data_position, 0);
+    }
+    {
+      std::fstream file(mdf_file,
+                        std::ios::in | std::ios::out | std::ios::binary);
+      file.seekp(data_position);
+      file.write("##DV", 4);
+      if (use_ld) {
+        file.seekp(0, std::ios::end);
+        const int64_t ld_position = file.tellp();
+        // Length, number of links, next LD, data block, flag equal sample
+        // count with one data block and the sample count
+        const int64_t ld_block[] = {56, 2, 0, data_position, 0x1'0000'0001, 5};
+        file.write("##LD\0\0\0\0", 8);
+        file.write(reinterpret_cast<const char*>(ld_block), sizeof(ld_block));
+        file.seekp(dg_position + 24 + 2 * 8);
+        file.write(reinterpret_cast<const char*>(&ld_position), 8);
+      }
+      ASSERT_TRUE(file.good());
+    }
+    ASSERT_NO_FATAL_FAILURE(AppendTimeChannel(mdf_file));
+
+    MdfReader reader(mdf_file.string());
+    ASSERT_TRUE(reader.ReadEverythingButData());
+    const auto dg_list = reader.GetFile()->Header()->DataGroups();
+    ASSERT_EQ(dg_list.size(), 2);
+    for (auto* dg4 : dg_list) {
+      ChannelObserverList observer_list;
+      CreateChannelObserverForChannelGroup(*dg4, *dg4->ChannelGroups().front(),
+                                           observer_list);
+      ASSERT_TRUE(reader.ReadData(*dg4)) << use_ld;
+      for (uint64_t sample = 0; sample < 5; ++sample) {
+        double value = -1;
+        EXPECT_TRUE(observer_list.front()->GetEngValue(sample, value));
+        EXPECT_DOUBLE_EQ(value, static_cast<double>(sample)) << use_ld;
+      }
+    }
+  }
+}
+
 TEST_F(TestAppend, Mdf4AppendStartTimeZero) {
   if (kSkipTest) {
     GTEST_SKIP();
@@ -321,24 +386,7 @@ TEST_F(TestAppend, Mdf4AppendStartTimeZero) {
 
   // Files with header time 0 keep relative sample times from 0.
   for (size_t measurement = 0; measurement < 2; ++measurement) {
-    auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf4Basic);
-    ASSERT_TRUE(writer->Init(mdf_file.string()));
-    auto* group = writer->Header()->CreateDataGroup()->CreateChannelGroup();
-    auto* master = group->CreateChannel();
-    master->Name("Time");
-    master->Type(ChannelType::Master);
-    master->Sync(ChannelSyncType::Time);
-    master->DataType(ChannelDataType::FloatLe);
-    master->DataBytes(8);
-
-    writer->PreTrigTime(0);
-    ASSERT_TRUE(writer->InitMeasurement());
-    writer->StartMeasurement(0);
-    for (uint64_t sample = 0; sample < 5; ++sample) {
-      writer->SaveSample(*group, sample * 1'000'000'000);
-    }
-    writer->StopMeasurement(5'000'000'000);
-    ASSERT_TRUE(writer->FinalizeMeasurement());
+    ASSERT_NO_FATAL_FAILURE(AppendTimeChannel(mdf_file));
   }
 
   MdfReader reader(mdf_file.string());

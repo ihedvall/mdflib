@@ -91,7 +91,11 @@ void WriteCache::Exit() {
 }
 
 void WriteCache::StopWorkThread() {
-  stop_thread_ = true;
+  {
+    // Without the lock, a thread about to wait misses the event for 10 s
+    std::lock_guard lock(locker_);
+    stop_thread_ = true;
+  }
   if (work_thread_.joinable()) {
     sample_event_.notify_one();
     work_thread_.join();

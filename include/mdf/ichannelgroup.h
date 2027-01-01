@@ -103,7 +103,8 @@ class IChannelGroup : public IBlock {
 
   /** \brief Returns an existing channels part of name.
    *
-   * Note that the function search for a name that includes the search name.
+   * A channel with exactly this name is preferred. Otherwise,
+   * the function searches for a name that includes the search name.
    * Example if the search name is '.DataLength', the signal with the name
    * 'CAN_DataFrame.DataLength' will be returned
    * the name instead of the full name */

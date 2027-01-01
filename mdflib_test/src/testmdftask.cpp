@@ -798,46 +798,71 @@ TEST_F(TestMdfTask, TestTaskKeepsTimeZone) {
   constexpr int16_t kDstMin = 30;
   constexpr uint64_t kStartTime = 1'689'489'600'000'000'000;
 
-  path source_file(kTestDir);
-  source_file.append("time_zone.mf4");
-  {
-    auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf4Basic);
-    ASSERT_TRUE(writer->Init(source_file.string()));
-    auto* data_group = writer->Header()->CreateDataGroup();
-    auto* group = data_group->CreateChannelGroup();
-    auto* master = group->CreateChannel();
-    master->Name("Time");
-    master->Type(ChannelType::Master);
-    master->Sync(ChannelSyncType::Time);
-    master->DataType(ChannelDataType::FloatLe);
-    master->DataBytes(8);
+  for (const bool local : {false, true}) {
+    path source_file(kTestDir);
+    source_file.append(local ? "local_time.mf4" : "time_zone.mf4");
+    {
+      auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf4Basic);
+      ASSERT_TRUE(writer->Init(source_file.string()));
+      auto* data_group = writer->Header()->CreateDataGroup();
+      auto* group = data_group->CreateChannelGroup();
+      auto* master = group->CreateChannel();
+      master->Name("Time");
+      master->Type(ChannelType::Master);
+      master->Sync(ChannelSyncType::Time);
+      master->DataType(ChannelDataType::FloatLe);
+      master->DataBytes(8);
 
-    ASSERT_TRUE(writer->InitMeasurement());
-    TimezoneTimestamp start(kStartTime, kTimezoneMin, kDstMin);
-    writer->StartMeasurement(start);
-    writer->SaveSample(*group, kStartTime);
-    writer->StopMeasurement(kStartTime);
-    ASSERT_TRUE(writer->FinalizeMeasurement());
-  }
+      ASSERT_TRUE(writer->InitMeasurement());
+      if (local) {
+        writer->StartMeasurement(kStartTime);
+        LocalTimestamp start(kStartTime);
+        writer->Header()->StartTime(start);
+      } else {
+        TimezoneTimestamp start(kStartTime, kTimezoneMin, kDstMin);
+        writer->StartMeasurement(start);
+      }
+      writer->SaveSample(*group, kStartTime + 1'000'000'000);
+      writer->StopMeasurement(kStartTime + 1'000'000'000);
+      ASSERT_TRUE(writer->FinalizeMeasurement());
+    }
 
-  for (const auto type : {MdfTaskType::MdfCuttingTask,
-                          MdfTaskType::MdfSortingTask}) {
-    auto task = MdfFactory::CreateTask(type);
-    ASSERT_TRUE(task);
-    task->SourceFile(source_file.string());
-    path dest_file(kTestDir);
-    dest_file.append(type == MdfTaskType::MdfCuttingTask ? "time_zone_cut.mf4"
-                                                         : "time_zone_sort.mf4");
-    task->DestinationFile(dest_file.string());
-    task->Run();
-    ASSERT_TRUE(task->Result());
+    for (const auto type : {MdfTaskType::MdfCuttingTask,
+                            MdfTaskType::MdfSortingTask}) {
+      auto task = MdfFactory::CreateTask(type);
+      ASSERT_TRUE(task);
+      task->SourceFile(source_file.string());
+      path dest_file(kTestDir);
+      dest_file.append(type == MdfTaskType::MdfCuttingTask ? "time_zone_cut.mf4"
+                                                           : "time_zone_sort.mf4");
+      task->DestinationFile(dest_file.string());
+      task->MaxTime(2.0);
+      task->OverwriteFile(true);
+      task->Run();
+      ASSERT_TRUE(task->Result());
 
-    MdfReader reader(dest_file.string());
-    ASSERT_TRUE(reader.ReadHeader());
-    const auto* timestamp = reader.GetHeader()->StartTimestamp();
-    ASSERT_TRUE(timestamp != nullptr);
-    EXPECT_EQ(timestamp->GetTzOffsetMin(), kTimezoneMin);
-    EXPECT_EQ(timestamp->GetDstOffsetMin(), kDstMin);
+      MdfReader reader(dest_file.string());
+      ASSERT_TRUE(reader.ReadEverythingButData());
+      const auto* timestamp = reader.GetHeader()->StartTimestamp();
+      ASSERT_TRUE(timestamp != nullptr);
+      if (local) {
+        EXPECT_EQ(timestamp->GetTimeType(), timetype::kLocalTime);
+        EXPECT_EQ(reader.GetHeader()->StartTime(), kStartTime);
+      } else {
+        EXPECT_EQ(timestamp->GetTzOffsetMin(), kTimezoneMin);
+        EXPECT_EQ(timestamp->GetDstOffsetMin(), kDstMin);
+      }
+
+      auto* data_group = reader.GetHeader()->LastDataGroup();
+      ASSERT_TRUE(data_group != nullptr);
+      ChannelObserverList observer_list;
+      CreateChannelObserverForDataGroup(*data_group, observer_list);
+      ASSERT_TRUE(reader.ReadData(*data_group));
+      ASSERT_EQ(observer_list.size(), 1);
+      double time = 0;
+      EXPECT_TRUE(observer_list[0]->GetEngValue(0, time));
+      EXPECT_DOUBLE_EQ(time, 1.0);
+    }
   }
 }
 

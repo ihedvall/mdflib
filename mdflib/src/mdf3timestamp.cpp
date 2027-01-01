@@ -4,7 +4,7 @@
 namespace {
 constexpr uint64_t kNanosecondsPerSecond = 1'000'000'000;
 constexpr uint64_t kNanosecondsPerMinute = 60 * kNanosecondsPerSecond;
-constexpr uint64_t kNanosecondsPerHour = 60 * kNanosecondsPerMinute;
+constexpr int64_t kNanosecondsPerHour = 60 * kNanosecondsPerMinute;
 constexpr uint32_t kSecondsPerMinute = 60;
 constexpr uint32_t kSecondsPerHour = 60 * kSecondsPerMinute;
 }  // namespace

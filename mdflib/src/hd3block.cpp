@@ -77,9 +77,9 @@ void Hd3Block::GetBlockProperty(BlockPropertyList &dest) const {
   dest.emplace_back("Number of DG Blocks", std::to_string(nof_dg_blocks_));
   dest.emplace_back("Date", timestamp_.date_);
   dest.emplace_back("Time", timestamp_.time_);
-  dest.emplace_back("Author", author_);
-  dest.emplace_back("Project", project_);
-  dest.emplace_back("Organization", organisation_);
+  dest.emplace_back("Author", Author());
+  dest.emplace_back("Project", Project());
+  dest.emplace_back("Organization", Department());
   dest.emplace_back("Time Stamp [ns]", std::to_string(timestamp_.local_timestamp_));
   dest.emplace_back("UTC Time Offset [h]", std::to_string(timestamp_.utc_offset_));
   switch (timestamp_.time_quality_) {
@@ -280,21 +280,21 @@ int64_t Hd3Block::Index() const { return FilePosition(); }
 
 void Hd3Block::Author(const std::string &author) { author_ = author; }
 
-std::string Hd3Block::Author() const { return author_; }
+std::string Hd3Block::Author() const { return Text3ToUtf8(author_); }
 
 void Hd3Block::Department(const std::string &department) {
   organisation_ = department;
 }
 
-std::string Hd3Block::Department() const { return organisation_; }
+std::string Hd3Block::Department() const { return Text3ToUtf8(organisation_); }
 
 void Hd3Block::Project(const std::string &name) { project_ = name; }
 
-std::string Hd3Block::Project() const { return project_; }
+std::string Hd3Block::Project() const { return Text3ToUtf8(project_); }
 
 void Hd3Block::Subject(const std::string &subject) { subject_ = subject; }
 
-std::string Hd3Block::Subject() const { return subject_; }
+std::string Hd3Block::Subject() const { return Text3ToUtf8(subject_); }
 
 void Hd3Block::Description(const std::string &description) {
   comment_ = description;

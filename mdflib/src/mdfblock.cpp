@@ -4,6 +4,7 @@
  */
 #include "mdfblock.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <fstream>
@@ -13,6 +14,7 @@
 #include <string>
 #include <thread>
 
+#include "cutf.h"
 #include "ixmlfile.h"
 #include "md4block.h"
 #include "mdf/mdflogstream.h"
@@ -252,6 +254,28 @@ uint64_t WriteStr(std::streambuf& buffer , const std::string &source, uint64_t s
     buffer.sputc(input);
   }
   return size;
+}
+
+std::string Text3ToUtf8(std::string text) {
+  auto* start = reinterpret_cast<uint8_t*>(text.data());
+  auto* end = start + text.size();
+  auto* invalid = cutf_find_invalid(start, end);
+  if (invalid == end) {
+    return text;
+  }
+  // WriteStr() may have cut the last UTF-8 character at the end of the field
+  if (end - invalid < 4 && *invalid >= 0xC0 &&
+      std::any_of(start, invalid, [](uint8_t byte) { return byte > 0x7F; })) {
+    text.resize(invalid - start);
+    return text;
+  }
+  return MdfHelper::Latin1ToUtf8(text);
+}
+
+uint64_t ReadText3(std::streambuf& buffer, std::string& dest, uint64_t size) {
+  const auto bytes = ReadStr(buffer, dest, size);
+  dest = Text3ToUtf8(std::move(dest));
+  return bytes;
 }
 
 std::string ToMd5String(const std::vector<uint8_t> &md5) {

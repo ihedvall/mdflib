@@ -58,6 +58,12 @@ uint64_t WriteBytes(std::streambuf& buffer, uint64_t nof_bytes);
 uint64_t ReadStr(std::streambuf& buffer, std::string &dest, uint64_t size);
 uint64_t WriteStr(std::streambuf& buffer, const std::string &source, uint64_t size);
 
+/// Keeps UTF-8 text, as this library writes it, and converts other MDF 3 text
+/// from ISO 8859-1.
+std::string Text3ToUtf8(std::string text);
+/// Reads a fixed length MDF 3 text and returns it as UTF-8.
+uint64_t ReadText3(std::streambuf& buffer, std::string& dest, uint64_t size);
+
 template <typename T>
 std::string ToHexString(const T &value) {
   std::ostringstream temp;

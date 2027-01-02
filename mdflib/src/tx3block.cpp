@@ -16,7 +16,7 @@ Tx3Block::Tx3Block(std::string text) : text_(std::move(text)) {}
 
 uint64_t Tx3Block::Read(std::streambuf& buffer) {
   uint64_t bytes = ReadHeader3(buffer);
-  bytes += ReadStr(buffer, text_, block_length_ - bytes);
+  bytes += ReadText3(buffer, text_, block_length_ - bytes);
   return bytes;
 }
 

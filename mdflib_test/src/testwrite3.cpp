@@ -395,6 +395,52 @@ TEST_F(TestWrite3, Mdf3LinearConversion) {
   EXPECT_DOUBLE_EQ(value, 85.0);
 }
 
+TEST_F(TestWrite3, Mdf3TextAsUtf8) {
+  if (kSkipTest) {
+    GTEST_SKIP();
+  }
+  // The writer stores the bytes as they are, here ISO 8859-1 and UTF-8
+  for (const std::string degree : {"\xB0", "\xC2\xB0"}) {
+    path test_file(kTestDir);
+    test_file.append("text.dat");
+    remove(test_file);
+    auto writer = MdfFactory::CreateMdfWriter(MdfWriterType::Mdf3Basic);
+    ASSERT_TRUE(writer->Init(test_file.string()));
+    auto* cg3 = MdfWriter::CreateChannelGroup(writer->CreateDataGroup());
+    auto* oil = MdfWriter::CreateChannel(cg3);
+    oil->Name("Oil" + degree);
+    oil->DisplayName("Engine oil" + degree);
+    oil->Description("Oil in " + degree);
+    oil->Unit(degree + "C");
+    oil->DataType(ChannelDataType::UnsignedIntegerLe);
+    oil->DataBytes(2);
+    // The unit field has 20 bytes, so the last UTF-8 character is cut
+    auto* cut = MdfWriter::CreateChannel(cg3);
+    cut->Name("Cut");
+    cut->Unit("\xC2\xB0" "C" "1234567890123456" "\xC2\xB0");
+    cut->DataType(ChannelDataType::UnsignedIntegerLe);
+    cut->DataBytes(2);
+    ASSERT_TRUE(writer->InitMeasurement());
+    const uint64_t start = MdfHelper::NowNs();
+    writer->StartMeasurement(start);
+    writer->SaveSample(*cg3, start);
+    writer->StopMeasurement(start);
+    writer->FinalizeMeasurement();
+
+    MdfReader reader(test_file.string());
+    ASSERT_TRUE(reader.ReadEverythingButData());
+    auto* dg = reader.GetFile()->Header()->LastDataGroup();
+    const auto* group = dg->ChannelGroups().front();
+    const auto* channel = group->GetChannel("Oil");
+    ASSERT_TRUE(channel != nullptr);
+    EXPECT_EQ(channel->Name(), "Oil\xC2\xB0");
+    EXPECT_EQ(channel->DisplayName(), "Engine oil\xC2\xB0");
+    EXPECT_EQ(channel->Description(), "Oil in \xC2\xB0");
+    EXPECT_EQ(channel->Unit(), "\xC2\xB0" "C");
+    EXPECT_EQ(group->GetChannel("Cut")->Unit(), "\xC2\xB0" "C1234567890123456");
+  }
+}
+
 TEST_F(TestWrite3, Mdf3TextConversionsKeepTheirText) {
   if (kSkipTest) {
     GTEST_SKIP();

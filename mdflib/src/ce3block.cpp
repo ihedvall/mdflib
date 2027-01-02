@@ -17,15 +17,15 @@ uint64_t Ce3Block::Read(std::streambuf& buffer) {
     case 2:
       bytes += ReadNumber(buffer, nof_module_);
       bytes += ReadNumber(buffer, address_);
-      bytes += ReadStr(buffer, description_, 80);
-      bytes += ReadStr(buffer, ecu_, 32);
+      bytes += ReadText3(buffer, description_, 80);
+      bytes += ReadText3(buffer, ecu_, 32);
       break;
 
     case 19:
       bytes += ReadNumber(buffer, message_id_);
       bytes += ReadNumber(buffer, index_);
-      bytes += ReadStr(buffer, message_, 36);
-      bytes += ReadStr(buffer, sender_, 36);
+      bytes += ReadText3(buffer, message_, 36);
+      bytes += ReadText3(buffer, sender_, 36);
       break;
 
     default:

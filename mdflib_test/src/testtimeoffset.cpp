@@ -17,6 +17,7 @@
 #include "mdf/mdffile.h"
 #include "mdf/mdfreader.h"
 #include "mdf/mdfwriter.h"
+#include "mdf3timestamp.h"
 
 using namespace std::filesystem;
 
@@ -55,6 +56,16 @@ class TimeZoneGuard {
 }  // namespace
 
 namespace mdf::test {
+
+TEST(TestTimeOffset, Mdf3OffsetWestOfUtc) {
+  TimeZoneGuard guard("EST5EDT");
+  detail::Mdf3Timestamp timestamp;
+  timestamp.SetTime(1'768'478'400'000'000'000);  // 2026-01-15 12:00 UTC
+  EXPECT_EQ(timestamp.utc_offset_, -5);
+  LocalTimestamp local(1'768'460'400'000'000'000);  // 07:00 local time
+  timestamp.SetTime(local);
+  EXPECT_EQ(timestamp.utc_offset_, -5);
+}
 
 // The time zone and DST offsets in the HD block belong to the start time, not
 // to the time the file is written. The Windows runtime always applies the US

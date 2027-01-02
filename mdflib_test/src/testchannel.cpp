@@ -627,4 +627,18 @@ TEST(Cn4Block, DisplayNameFromComment) {
   EXPECT_EQ(channel.DisplayName(), "Display_A");
 }
 
+TEST(Cg4Block, GetChannelPrefersExactName) {
+  Cg4Block group;
+  for (const auto* name : {"EngineSpeed", "Speed", "EngineTemp"}) {
+    group.CreateChannel()->Name(name);
+  }
+  const auto* speed = group.GetChannel("Speed");
+  ASSERT_TRUE(speed != nullptr);
+  EXPECT_EQ(speed->Name(), "Speed");
+  const auto* engine = group.GetChannel("Engine");  // The first part of name
+  ASSERT_TRUE(engine != nullptr);
+  EXPECT_EQ(engine->Name(), "EngineSpeed");
+  EXPECT_EQ(group.GetChannel("Torque"), nullptr);
+}
+
 } // End namespace mdf::test

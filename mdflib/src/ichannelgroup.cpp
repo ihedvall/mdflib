@@ -59,6 +59,12 @@ IChannel *IChannelGroup::CreateChannel(const std::string_view &name) {
 IChannel *IChannelGroup::GetChannel(const std::string_view &name) const {
   auto cn_list = Channels(); // The list contains the composition channels as
                              // well as the ordinary channels.
+  // 'Speed' is also part of 'EngineSpeed', so search for the exact name first
+  for (auto* channel : cn_list) {
+    if (channel != nullptr && channel->Name() == name) {
+      return channel;
+    }
+  }
   auto itr = std::find_if(cn_list.begin(), cn_list.end(),
                   [&] (const auto* channel) {
                     if (!channel) {

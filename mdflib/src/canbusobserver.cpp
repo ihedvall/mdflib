@@ -264,12 +264,6 @@ const IChannel* CanBusObserver::GetChannel(
   }
   std::ostringstream name;
   name << base_name_ << "." << sub_name;
-  // GetChannel() also matches a part of a name, so ID could find IDE
-  for (const auto* channel : channel_group_.Channels()) {
-    if (channel != nullptr && channel->Name() == name.str()) {
-      return channel;
-    }
-  }
   return channel_group_.GetChannel(name.str());
 }
 

@@ -382,6 +382,9 @@ TEST_F(TestWrite3, Mdf3LinearConversion) {
   ASSERT_TRUE(reader.ReadEverythingButData());
   auto* dg = reader.GetFile()->Header()->LastDataGroup();
   ASSERT_TRUE(dg != nullptr);
+  const auto* time = dg->ChannelGroups().front()->GetMasterTimeChannel();
+  ASSERT_TRUE(time != nullptr);
+  EXPECT_EQ(time->Name(), "Time");
   auto observer = CreateChannelObserver(*dg, "Pressure");
   ASSERT_TRUE(observer);
   ASSERT_TRUE(reader.ReadData(*dg));

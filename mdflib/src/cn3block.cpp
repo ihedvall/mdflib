@@ -125,6 +125,11 @@ ChannelType Cn3Block::Type() const {
   return channel_type_ == 1 ? ChannelType::Master : ChannelType::FixedLength;
 }
 
+ChannelSyncType Cn3Block::Sync() const {
+  return Type() == ChannelType::Master ? ChannelSyncType::Time
+                                       : ChannelSyncType::None;
+}
+
 uint64_t Cn3Block::DataBytes() const {
   return (static_cast<size_t>(nof_bits_) / 8) + (nof_bits_ % 8 > 0 ? 1 : 0);
 }

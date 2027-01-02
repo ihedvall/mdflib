@@ -40,6 +40,10 @@ class Cn3Block : public DataListBlock, public IChannel {
   void Type(ChannelType type) override;
   [[nodiscard]] ChannelType Type() const override;
 
+  using IChannel::Sync;
+  /// The only master type in MDF 3 is time
+  [[nodiscard]] ChannelSyncType Sync() const override;
+
   void DataType(ChannelDataType type) override;
   [[nodiscard]] ChannelDataType DataType() const override;
 
